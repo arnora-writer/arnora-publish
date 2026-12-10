@@ -1,4 +1,5 @@
-//! What the running app holds: the book file that's open, if any.
+//! What the running app holds: the book file that's open, if any, and the app
+//! library (recent books).
 
 use rusqlite::Connection;
 use std::path::PathBuf;
@@ -15,6 +16,9 @@ pub struct OpenBook {
 #[derive(Default)]
 pub struct AppState {
     book: Mutex<Option<OpenBook>>,
+    /// The app library in the app-data folder. `None` until setup opens it,
+    /// or if it couldn't be opened; books still work without it.
+    library: Mutex<Option<Connection>>,
 }
 
 pub const NO_BOOK_OPEN: &str = "No book is open.";
@@ -47,11 +51,35 @@ impl AppState {
     pub fn is_open(&self) -> bool {
         self.book.lock().map(|b| b.is_some()).unwrap_or(false)
     }
+
+    pub fn set_library(&self, conn: Connection) -> Result<(), String> {
+        *self.library.lock().map_err(|e| e.to_string())? = Some(conn);
+        Ok(())
+    }
+
+    /// Run `f` with the app library, or return `None` when there is none.
+    pub fn with_library<T>(
+        &self,
+        f: impl FnOnce(&Connection) -> Result<T, String>,
+    ) -> Result<Option<T>, String> {
+        let guard = self.library.lock().map_err(|e| e.to_string())?;
+        guard.as_ref().map(f).transpose()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_library_is_optional() {
+        let state = AppState::default();
+        assert_eq!(state.with_library(|_| Ok(1)).unwrap(), None);
+        state
+            .set_library(rusqlite::Connection::open_in_memory().unwrap())
+            .unwrap();
+        assert_eq!(state.with_library(|_| Ok(1)).unwrap(), Some(1));
+    }
 
     fn open_book() -> OpenBook {
         OpenBook {

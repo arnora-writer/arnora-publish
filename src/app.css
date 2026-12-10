@@ -1,17 +1,29 @@
 @import "tailwindcss";
 
 /*
- * Arnora Publish tokens. Phase 3 replaces this small set with the app's own UI kit;
- * until then every colour and font in the interface comes from here, never inline.
+ * Arnora Publish tokens. Every colour and font in the interface comes from here,
+ * through Tailwind utilities (bg-surface, text-ink-muted, border-rule, ...), never
+ * inline. The UI kit in src/lib/ui/ is built only from these.
  */
 @theme {
   --color-paper: #f7f3ec;
   --color-surface: #ffffff;
+  --color-sunken: #efe9df;
   --color-ink: #231d18;
   --color-ink-muted: #5c534a;
   --color-rule: #ddd4c7;
   --color-accent: #8a3b12;
+  --color-accent-hover: #6f2f0e;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #f6e6db;
   --color-danger: #9b1c1c;
+  --color-danger-soft: #fbe5e5;
+  --color-success: #2f6b2f;
+  --color-success-soft: #e3f1e0;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fbf0d6;
+  --color-disabled: #e6dfd5;
+  --color-on-disabled: #8d8378;
 
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -22,11 +34,22 @@
   :root {
     --color-paper: #1b1714;
     --color-surface: #25201c;
+    --color-sunken: #201b17;
     --color-ink: #f2ece4;
     --color-ink-muted: #b9aea2;
     --color-rule: #3d352e;
     --color-accent: #e59a6b;
+    --color-accent-hover: #f0b38c;
+    --color-on-accent: #1b1714;
+    --color-accent-soft: #3a2a20;
     --color-danger: #f19999;
+    --color-danger-soft: #3b2222;
+    --color-success: #9fd39a;
+    --color-success-soft: #22311f;
+    --color-warning: #f0c56a;
+    --color-warning-soft: #362c17;
+    --color-disabled: #322b25;
+    --color-on-disabled: #7f7468;
   }
 }
 
@@ -47,4 +70,8 @@ body {
 :focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 3px;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
 }

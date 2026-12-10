@@ -1,0 +1,151 @@
+/**
+ * The app's top-level state: which book is open, the recent list, and the
+ * "new book from a manuscript" flow. Screens read this and call its actions;
+ * every action catches its own errors and shows them in `error`.
+ */
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { BOOK_FILTERS, MANUSCRIPT_FILTERS, bookApi, suggestBookPath } from "./api/book";
+import type { BookInfo, ImportOptions, RecentBook } from "./api/types";
+
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+class AppState {
+  book = $state<BookInfo | null>(null);
+  recent = $state<RecentBook[]>([]);
+  error = $state("");
+  busy = $state(false);
+  /** The manuscript waiting in the import preview, if any. */
+  importPath = $state<string | null>(null);
+  started = $state(false);
+
+  /** Load the open book (after a window reload) and the recent list. */
+  async start() {
+    try {
+      this.book = await bookApi.getOpen();
+    } catch (e) {
+      this.error = `Couldn't reach the app backend: ${message(e)}`;
+    }
+    await this.refreshRecent();
+    this.started = true;
+  }
+
+  async refreshRecent() {
+    try {
+      this.recent = await bookApi.listRecent();
+    } catch (e) {
+      console.error("list_recent_books failed", e);
+      this.recent = [];
+    }
+  }
+
+  clearError() {
+    this.error = "";
+  }
+
+  /** Pick a manuscript and show its import preview. */
+  async chooseManuscript() {
+    try {
+      const picked = await open({
+        title: "Choose a manuscript",
+        multiple: false,
+        directory: false,
+        filters: MANUSCRIPT_FILTERS,
+      });
+      if (typeof picked === "string") {
+        this.error = "";
+        this.importPath = picked;
+      }
+    } catch (e) {
+      this.error = `Couldn't open the file picker: ${message(e)}`;
+    }
+  }
+
+  cancelImport() {
+    this.importPath = null;
+  }
+
+  /**
+   * Ask where to save the book file, then make it from the manuscript in the
+   * preview. Returns false when the writer cancels the save dialog; throws
+   * with the backend's message when the book can't be made, so the preview
+   * can show it.
+   */
+  async createBook(options: ImportOptions | null, title: string): Promise<boolean> {
+    const source = this.importPath;
+    if (!source) return false;
+    const chosen = await save({
+      title: "Save the book file",
+      defaultPath: suggestBookPath(source, title),
+      filters: BOOK_FILTERS,
+    });
+    if (!chosen) return false;
+    const bookPath = /\.arnorabook$/i.test(chosen) ? chosen : `${chosen}.arnorabook`;
+    this.busy = true;
+    try {
+      this.book = await bookApi.createFromManuscript(source, bookPath, options);
+      this.importPath = null;
+      this.error = "";
+    } finally {
+      this.busy = false;
+    }
+    await this.refreshRecent();
+    return true;
+  }
+
+  /** Pick a book file and open it. */
+  async chooseBook() {
+    try {
+      const picked = await open({
+        title: "Open a book",
+        multiple: false,
+        directory: false,
+        filters: BOOK_FILTERS,
+      });
+      if (typeof picked === "string") await this.openAt(picked);
+    } catch (e) {
+      this.error = `Couldn't open the file picker: ${message(e)}`;
+    }
+  }
+
+  async openAt(path: string) {
+    this.busy = true;
+    try {
+      this.book = await bookApi.open(path);
+      this.error = "";
+    } catch (e) {
+      this.error = message(e);
+    } finally {
+      this.busy = false;
+    }
+    await this.refreshRecent();
+  }
+
+  async forget(path: string) {
+    try {
+      await bookApi.forgetRecent(path);
+    } catch (e) {
+      this.error = `Couldn't update the recent list: ${message(e)}`;
+    }
+    await this.refreshRecent();
+  }
+
+  async closeBook() {
+    try {
+      await bookApi.close();
+      this.book = null;
+    } catch (e) {
+      this.error = `Couldn't close the book: ${message(e)}`;
+    }
+    await this.refreshRecent();
+  }
+}
+
+export type { AppState };
+export const app = new AppState();
+
+/** A fresh state, for tests. */
+export function createAppState(): AppState {
+  return new AppState();
+}

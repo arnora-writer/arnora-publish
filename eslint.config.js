@@ -16,6 +16,7 @@ export default ts.config(
         clearTimeout: "readonly",
         localStorage: "readonly",
         HTMLElement: "readonly",
+        HTMLDialogElement: "readonly",
         $state: "readonly",
         $derived: "readonly",
         $effect: "readonly",
