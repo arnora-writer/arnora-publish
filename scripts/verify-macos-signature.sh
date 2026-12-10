@@ -22,9 +22,10 @@ check_app() {
   echo "==> $app"
   codesign --verify --deep --strict --verbose=2 "$app"
   local details
-  details=$(codesign --display --verbose=2 "$app" 2>&1)
-  echo "$details" | grep -E '^(Identifier|Format|Signature|Sealed Resources)=' || true
-  if ! echo "$details" | grep -q '^Sealed Resources='; then
+  details=$(codesign --display --verbose=4 "$app" 2>&1)
+  echo "$details" | grep -E '^(Identifier|Format|Signature)=|^Sealed Resources' || true
+  # codesign prints e.g. "Sealed Resources version=2 rules=13 files=4".
+  if ! echo "$details" | grep -q '^Sealed Resources version='; then
     echo "error: $app has no sealed resources; the bundle itself is not signed." >&2
     return 1
   fi
