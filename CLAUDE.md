@@ -22,7 +22,7 @@ which is the source to port code from; see `NOTICE.md`.
 - **MIT licence.** Keep Josh Smith's copyright line in `LICENSE`. List anything ported
   from Kindling or Arnora Writer in `NOTICE.md`.
 - **Identity.** `productName` is `Arnora Publish`, `identifier` is
-  `com.arnorapublish.app`, the crate is `arnora_publish`. Versions start at 0.1.0.
+  `com.arnorapublish.desktop`, the crate is `arnora_publish`. Versions start at 0.1.0.
 - **No updater** unless it points at this repo's releases with this project's own key.
 - **Never use Kindling's artwork or Press design system.** The UI uses this app's own
   tokens (`src/app.css`) and, from Phase 3, its own small UI kit.
