@@ -246,14 +246,31 @@ fn write_book_file_samples() {
         let bytes = print_pdf::export_pdf(&layout, print_pdf::now_datetime()).unwrap();
         std::fs::write(dir.join(format!("{stem}-paperback-6x9.pdf")), bytes).unwrap();
 
-        let ebook = create_edition_in(&open.conn, &id, "Ebook", EditionKind::Epub).unwrap();
-        let inputs = epub::gather_inputs(&open.conn, &ebook.id, 2026).unwrap();
-        let extras = epub::Extras {
-            cover: None,
-            ornament_png: None,
-        };
-        let pkg = epub::build_package(&inputs, extras, "2026-12-10T12:00:00Z").unwrap();
-        let epub_path = dir.join(format!("{stem}.epub"));
-        epub::write_epub(&pkg, epub_path.to_str().unwrap()).unwrap();
+        let mut ebook = create_edition_in(&open.conn, &id, "Ebook", EditionKind::Epub).unwrap();
+        // One EPUB per store profile; the generic one keeps the plain name.
+        // Each has a plain cover and embedded fonts, so the store tweaks show.
+        let mut cover = tiny_skia::Pixmap::new(1600, 2560).unwrap();
+        cover.fill(tiny_skia::Color::from_rgba8(40, 60, 90, 255));
+        let cover = cover.encode_png().unwrap();
+        ebook.settings.ebook.embed_fonts = true;
+        for store in crate::db::publish::Store::ALL {
+            ebook.settings.ebook.store = store;
+            crate::db::publish::update_edition(&open.conn, &ebook).unwrap();
+            let inputs = epub::gather_inputs(&open.conn, &ebook.id, 2026).unwrap();
+            let extras = epub::Extras {
+                cover: Some(cover.clone()),
+                ornament_png: None,
+            };
+            let pkg = epub::build_package(&inputs, extras, "2026-12-10T12:00:00Z").unwrap();
+            let suffix = match store {
+                crate::db::publish::Store::Generic => String::new(),
+                other => format!(
+                    "-{}",
+                    serde_json::to_value(other).unwrap().as_str().unwrap()
+                ),
+            };
+            let epub_path = dir.join(format!("{stem}{suffix}.epub"));
+            epub::write_epub(&pkg, epub_path.to_str().unwrap()).unwrap();
+        }
     }
 }

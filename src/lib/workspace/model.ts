@@ -18,6 +18,7 @@ import type {
   Preset,
   PresetSettings,
   PrintKind,
+  Store,
 } from "./types";
 
 // ============================================================================
@@ -460,7 +461,47 @@ export const DEFAULT_EBOOK: EbookSettings = {
   cover_image_path: null,
   embed_fonts: false,
   accessibility_summary: null,
+  store: "generic",
 };
+
+export interface StoreInfo {
+  value: Store;
+  label: string;
+  /** What tuning for this store changes, in a sentence. */
+  help: string;
+}
+
+export const STORES: StoreInfo[] = [
+  {
+    value: "generic",
+    label: "Every store",
+    help: "One EPUB for Draft2Digital and any other store, checked against the strictest cover rules.",
+  },
+  {
+    value: "kindle",
+    label: "Kindle (KDP)",
+    help: "Checks KDP's cover rules. A cover inside the EPUB stays out of the reading order, as KDP takes the cover separately.",
+  },
+  {
+    value: "apple",
+    label: "Apple Books",
+    help: "Checks Apple's cover (1400 px, RGB) and image limits, and tells Apple Books to use embedded fonts.",
+  },
+  {
+    value: "kobo",
+    label: "Kobo",
+    help: "Checks Kobo's cover shape (about 3:4) and its 10 MB limit per chapter file.",
+  },
+  {
+    value: "google",
+    label: "Google Play Books",
+    help: "Checks that every image is a type Google Play Books reads.",
+  },
+];
+
+export function storeInfo(store: Store | undefined): StoreInfo {
+  return STORES.find((s) => s.value === store) ?? STORES[0];
+}
 
 /** An edition's ebook settings, with defaults for rows saved before Phase 4. */
 export function ebookSettings(edition: Edition): EbookSettings {

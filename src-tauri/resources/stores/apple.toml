@@ -1,0 +1,17 @@
+# Apple Books.
+# Source: Apple Books Asset Guide
+# (https://help.apple.com/itc/booksassetguide/en.lproj/static.html), checked
+# 2026-12-10: cover at least 1400 px on its shorter side, RGB, JPEG or PNG;
+# interior images at most 5.6 million pixels, RGB; no leading or trailing
+# spaces in the metadata (Arnora Publish trims them); set
+# ibooks:specified-fonts to true when fonts are embedded, so Apple Books uses
+# them and keeps the book's own text alignment.
+
+name = "Apple Books"
+cover_expected = true
+cover_min_short_side_px = 1400
+cover_ideal_height_px = 2560
+cover_max_side_px = 10000
+cover_rgb_only = true
+image_max_pixels = 5_600_000
+specified_fonts = true

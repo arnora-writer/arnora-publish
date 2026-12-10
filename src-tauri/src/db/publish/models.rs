@@ -169,6 +169,31 @@ pub struct EbookSettings {
     pub embed_fonts: bool,
     /// Replaces the generated `schema:accessibilitySummary`.
     pub accessibility_summary: Option<String>,
+    /// The store this EPUB is tuned for: its checks and small package tweaks.
+    pub store: Store,
+}
+
+/// Ebook stores with their own profile in `resources/stores/`.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Store {
+    /// One file for every store (Draft2Digital and the rest).
+    #[default]
+    Generic,
+    Kindle,
+    Apple,
+    Kobo,
+    Google,
+}
+
+impl Store {
+    pub const ALL: [Store; 5] = [
+        Store::Generic,
+        Store::Kindle,
+        Store::Apple,
+        Store::Kobo,
+        Store::Google,
+    ];
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
