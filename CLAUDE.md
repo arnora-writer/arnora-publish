@@ -66,7 +66,11 @@ write_samples -- --ignored` (preset PDFs) and `... write_book_file_samples -- --
   gutter table is already a recommended total), and in `[cover]` `case_laminate`,
   `hinge_in` and `spine_table` (a page-count table instead of a per-page spine).
   Set `spine_exact = false` unless the spine figure is the platform's own.
-  `src-tauri/resources/stores/*.toml`: ebook store profiles.
+  `src-tauri/resources/stores/*.toml`: ebook store profiles (generic, Kindle, Apple
+  Books, Kobo, Google Play Books), read by `epub::store_profile` for the edition's
+  `settings.ebook.store`. Every limit is optional; a profile checks only what its store
+  publishes, and its tweaks (`cover_in_reading_order`, `specified_fonts`) change the
+  package. Store problems are preflight warnings, never errors.
 - `src-tauri/src/kindling_derived/`: helpers ported from Kindling, so their origin is
   obvious.
 - `src-tauri/src/library/`: the app library (`library.sqlite` in the app-data folder,

@@ -605,8 +605,8 @@ fn image_headers_are_read() {
 }
 
 #[test]
-fn cover_limits_come_from_the_platform_file() {
-    let rules = epub_rules();
+fn cover_limits_come_from_the_store_file() {
+    let rules = store_profile(Store::Generic);
     assert_eq!(rules.name, "Retail EPUB");
     let ok = sniff_image(&tiny_png(1600, 2560)).unwrap();
     assert!(cover_warnings(&ok, 1_000_000, rules).is_empty());
@@ -619,6 +619,175 @@ fn cover_limits_come_from_the_platform_file() {
     assert!(w.iter().any(|w| w.contains("at most 10000")));
     assert!(w.iter().any(|w| w.contains("wider than it is tall")));
     assert!(w.iter().any(|w| w.contains("60.0 MB")));
+}
+
+fn png_with_colour_type(w: u32, h: u32, colour_type: u8) -> Vec<u8> {
+    let mut b = tiny_png(w, h);
+    b[25] = colour_type;
+    b
+}
+
+fn jpeg_with_components(w: u16, h: u16, components: u8) -> Vec<u8> {
+    let mut b = tiny_jpeg(w, h);
+    // SOF0 starts after SOI (2), APP0 (18) and the fill byte (1).
+    b[21 + 9] = components;
+    b
+}
+
+#[test]
+fn every_store_profile_parses_and_differs_where_it_should() {
+    for store in Store::ALL {
+        let p = store_profile(store);
+        assert!(!p.name.is_empty());
+        assert!(p.cover_ideal_height_px > 0);
+    }
+    let kindle = store_profile(Store::Kindle);
+    assert!(!kindle.cover_expected && !kindle.cover_in_reading_order);
+    assert!(store_profile(Store::Apple).specified_fonts);
+    assert_eq!(store_profile(Store::Kobo).doc_max_bytes, Some(10_000_000));
+    assert!(store_profile(Store::Google)
+        .image_types
+        .contains(&"image/svg+xml".to_string()));
+    assert!(store_profile(Store::Generic).cover_in_reading_order);
+}
+
+#[test]
+fn image_colour_is_read_from_the_header() {
+    let grey = sniff_image(&png_with_colour_type(10, 10, 0)).unwrap();
+    assert_eq!(grey.colour, ColourMode::Grey);
+    let rgba = sniff_image(&png_with_colour_type(10, 10, 6)).unwrap();
+    assert_eq!(rgba.colour, ColourMode::Rgb);
+    assert_eq!(
+        sniff_image(&tiny_jpeg(10, 10)).unwrap().colour,
+        ColourMode::Rgb
+    );
+    let cmyk = sniff_image(&jpeg_with_components(10, 10, 4)).unwrap();
+    assert_eq!((cmyk.width, cmyk.colour), (10, ColourMode::Cmyk));
+    let mono = sniff_image(&jpeg_with_components(10, 10, 1)).unwrap();
+    assert_eq!(mono.colour, ColourMode::Grey);
+}
+
+#[test]
+fn each_store_checks_the_cover_its_own_way() {
+    let apple = store_profile(Store::Apple);
+    let grey = sniff_image(&png_with_colour_type(1600, 2560, 0)).unwrap();
+    let w = cover_warnings(&grey, 10, apple);
+    assert!(
+        w[0].contains("greyscale") && w[0].contains("Apple Books"),
+        "{w:?}"
+    );
+    let small = sniff_image(&tiny_png(1000, 1600)).unwrap();
+    assert!(cover_warnings(&small, 10, apple)[0].contains("Apple Books wants at least 1400"));
+
+    // Any store warns about CMYK; only Apple about greyscale.
+    let cmyk = sniff_image(&jpeg_with_components(1600, 2560, 4)).unwrap();
+    let kindle = store_profile(Store::Kindle);
+    assert!(cover_warnings(&cmyk, 10, kindle)[0].contains("CMYK"));
+    assert!(cover_warnings(&grey, 10, kindle).is_empty());
+    // Kindle has no 1400 px short-side rule.
+    assert!(cover_warnings(&small, 10, kindle).is_empty());
+    let tiny = sniff_image(&tiny_png(500, 800)).unwrap();
+    assert!(cover_warnings(&tiny, 10, kindle)[0].contains("Kindle needs at least 625"));
+
+    let kobo = store_profile(Store::Kobo);
+    let square_ish = sniff_image(&tiny_png(1500, 1600)).unwrap();
+    assert!(cover_warnings(&square_ish, 10, kobo)[0].contains("3:4"));
+    assert!(cover_warnings(&sniff_image(&tiny_png(1200, 1600)).unwrap(), 10, kobo).is_empty());
+    let tall = sniff_image(&tiny_png(1000, 2000)).unwrap();
+    assert!(cover_warnings(&tall, 10, kobo)[0].contains("2.00 times taller"));
+    // No limits set, no size warnings.
+    let huge = sniff_image(&tiny_png(12000, 16000)).unwrap();
+    assert!(cover_warnings(&huge, 90_000_000, store_profile(Store::Google)).is_empty());
+}
+
+#[test]
+fn store_checks_cover_images_and_documents() {
+    let image = |href: &str, media_type: &str, bytes: Vec<u8>| Asset {
+        id: href.into(),
+        href: href.into(),
+        media_type: media_type.into(),
+        properties: None,
+        bytes,
+    };
+    let mut big = tiny_png(3000, 2000);
+    big.resize(6_000_000, 0);
+    let assets = vec![
+        image("images/map.png", "image/png", big),
+        image("images/x.webp", "image/webp", vec![0; 10]),
+    ];
+    let doc = Doc {
+        id: "c1".into(),
+        href: "c1.xhtml".into(),
+        title: "One".into(),
+        toc_level: 1,
+        body: "x".repeat(11_000_000),
+        matter: "bodymatter",
+    };
+    let apple = package_warnings(store_profile(Store::Apple), &assets, &[]);
+    assert!(
+        apple.iter().any(|w| w.contains("6.0 million pixels")),
+        "{apple:?}"
+    );
+    let generic = package_warnings(store_profile(Store::Generic), &assets, &[]);
+    assert!(
+        generic.iter().any(|w| w.contains("over 5 MB")),
+        "{generic:?}"
+    );
+    let google = package_warnings(store_profile(Store::Google), &assets, &[]);
+    assert!(
+        google.iter().any(|w| w.contains("image/webp")),
+        "{google:?}"
+    );
+    let kobo = package_warnings(store_profile(Store::Kobo), &[], std::slice::from_ref(&doc));
+    assert!(kobo[0].contains("“One” is 11.0 MB"), "{kobo:?}");
+    assert!(package_warnings(store_profile(Store::Kindle), &[], &[doc]).is_empty());
+}
+
+#[test]
+fn kindle_keeps_the_cover_out_of_the_reading_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cover.jpg");
+    std::fs::write(&path, tiny_jpeg(1600, 2560)).unwrap();
+    let with_store = |store: Store| {
+        let path = path.display().to_string();
+        sample(move |e| {
+            e.settings.ebook.cover_image_path = Some(path);
+            e.settings.ebook.store = store;
+        })
+    };
+    assert!(with_store(Store::Kindle)
+        .opf
+        .contains("<itemref idref=\"cover\" linear=\"no\"/>"));
+    assert!(with_store(Store::Kobo)
+        .opf
+        .contains("<itemref idref=\"cover\"/>"));
+    // Kindle doesn't ask for a cover inside the EPUB; Kobo does.
+    let bare = |store: Store| sample(move |e| e.settings.ebook.store = store).warnings;
+    assert!(!bare(Store::Kindle).iter().any(|w| w.contains("No cover")));
+    assert!(bare(Store::Kobo)
+        .iter()
+        .any(|w| w == "No cover image. Kobo expects one inside the EPUB."));
+}
+
+#[test]
+fn apple_books_is_told_to_use_embedded_fonts() {
+    let apple = |embed: bool| {
+        sample(move |e| {
+            e.settings.ebook.store = Store::Apple;
+            e.settings.ebook.embed_fonts = embed;
+        })
+        .opf
+    };
+    let opf = apple(true);
+    assert!(opf.contains("<meta property=\"ibooks:specified-fonts\">true</meta>"));
+    assert!(opf.contains("prefix=\"ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/\""));
+    assert_well_formed("content.opf", &opf);
+    assert!(!apple(false).contains("ibooks:"));
+    let kobo = sample(|e| {
+        e.settings.ebook.store = Store::Kobo;
+        e.settings.ebook.embed_fonts = true;
+    });
+    assert!(!kobo.opf.contains("ibooks:"));
 }
 
 #[test]

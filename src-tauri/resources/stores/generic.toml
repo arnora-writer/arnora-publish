@@ -1,16 +1,20 @@
-# Retail EPUB 3 rules shared by KDP, Draft2Digital, Apple Books and Kobo.
+# Generic retail EPUB: one file meant to pass at every store (Draft2Digital,
+# and anywhere else that takes an EPUB). It checks the strictest of the
+# stores' cover rules together.
 # Sources, checked 2026-12-08:
 # - KDP Help, "Kindle eBook Cover Image Guidelines"
 #   (https://kdp.amazon.com/en_US/help/topic/G6GTK3T3NUHKLEFX): ideal 2560 x 1600 px,
-#   at least 1000 x 625 px, at most 10000 x 10000 px, under 50 MB, JPEG or TIFF (PNG
-#   is fine inside an EPUB).
+#   at least 1000 x 625 px, at most 10000 x 10000 px, under 50 MB.
 # - Apple Books Asset Guide: cover at least 1400 px on its shortest side.
 # The cover is checked, not changed: Arnora Publish never resamples artwork.
 
 name = "Retail EPUB"
+cover_expected = true
 cover_min_width_px = 625
 cover_min_height_px = 1000
 cover_min_short_side_px = 1400
+cover_min_by = "KDP"
+cover_short_side_by = "Apple Books"
 cover_ideal_height_px = 2560
 cover_max_side_px = 10000
 cover_max_bytes = 50_000_000

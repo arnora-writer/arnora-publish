@@ -635,3 +635,15 @@ fn builtin_presets_differ_from_each_other() {
     assert_eq!(FrontMatterFolios::default(), FrontMatterFolios::Roman);
     assert_eq!(RunningHeads::default(), RunningHeads::AuthorTitle);
 }
+
+#[test]
+fn ebook_store_defaults_to_generic_and_round_trips() {
+    let old: EbookSettings = serde_json::from_str("{\"embed_fonts\": true}").unwrap();
+    assert_eq!(old.store, Store::Generic);
+    let kobo: EbookSettings = serde_json::from_str("{\"store\": \"kobo\"}").unwrap();
+    assert_eq!(kobo.store, Store::Kobo);
+    for store in Store::ALL {
+        let json = serde_json::to_value(store).unwrap();
+        assert_eq!(serde_json::from_value::<Store>(json).unwrap(), store);
+    }
+}

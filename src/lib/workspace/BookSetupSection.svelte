@@ -1,8 +1,16 @@
 <script lang="ts">
   import { Button, Field, Select } from "$lib/ui";
   import { open } from "@tauri-apps/plugin-dialog";
-  import type { EbookSettings, Edition, PenNameProfile } from "./types";
-  import { ebookSettings, fileNameOf, isPrint, optionalText, parseSubjects } from "./model";
+  import type { EbookSettings, Edition, PenNameProfile, Store } from "./types";
+  import {
+    STORES,
+    ebookSettings,
+    fileNameOf,
+    isPrint,
+    optionalText,
+    parseSubjects,
+    storeInfo,
+  } from "./model";
   import PenNameDialog from "./PenNameDialog.svelte";
 
   let {
@@ -121,6 +129,16 @@
 </div>
 
 {#if !isPrint(edition.kind)}
+  <div class="pw-group">
+    <Select
+      label="Tuned for"
+      value={ebook.store ?? "generic"}
+      options={STORES.map((s) => ({ value: s.value, label: s.label }))}
+      helper={storeInfo(ebook.store).help}
+      onChange={(value) => setEbook({ store: value as Store })}
+    />
+  </div>
+
   <div class="pw-group">
     <h4 class="pw-label">Cover</h4>
     <p class="ws-help">

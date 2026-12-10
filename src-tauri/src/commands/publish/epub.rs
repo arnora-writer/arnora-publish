@@ -13,7 +13,9 @@ use super::print_layout::{
     PrintSection, Target,
 };
 use super::typst_world::FONT_ASSETS;
-use crate::db::publish::{ChapterNumberStyle, HeadingAlign, MatterKind, Placement, PresetSettings};
+use crate::db::publish::{
+    ChapterNumberStyle, HeadingAlign, MatterKind, Placement, PresetSettings, Store,
+};
 use serde::Deserialize;
 use std::io::Write;
 use std::sync::OnceLock;
@@ -22,27 +24,88 @@ use std::sync::OnceLock;
 // Platform rules
 // ============================================================================
 
-/// Cover and image limits from `resources/platforms/epub-retail.toml`.
+/// A store's ebook rules and package tweaks, from `resources/stores/*.toml`.
+/// Every limit is optional: a store checks only what it publishes.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct EpubRules {
+pub struct StoreProfile {
     pub name: String,
+    /// The store expects the cover inside the EPUB (KDP takes it separately).
+    pub cover_expected: bool,
+    /// False keeps the cover page out of the reading order (`linear="no"`).
+    #[serde(default = "yes")]
+    pub cover_in_reading_order: bool,
+    #[serde(default)]
     pub cover_min_width_px: u32,
+    #[serde(default)]
     pub cover_min_height_px: u32,
+    #[serde(default)]
     pub cover_min_short_side_px: u32,
+    /// Who sets the minimum size and the shorter-side rule, when the profile
+    /// combines several stores (the generic one). Defaults to `name`.
+    #[serde(default)]
+    pub cover_min_by: Option<String>,
+    #[serde(default)]
+    pub cover_short_side_by: Option<String>,
     pub cover_ideal_height_px: u32,
-    pub cover_max_side_px: u32,
-    pub cover_max_bytes: u64,
-    pub image_max_bytes: u64,
+    #[serde(default)]
+    pub cover_max_side_px: Option<u32>,
+    #[serde(default)]
+    pub cover_max_bytes: Option<u64>,
+    /// Height over width the store suggests, as a range.
+    #[serde(default)]
+    pub cover_ratio_min: Option<f32>,
+    #[serde(default)]
+    pub cover_ratio_max: Option<f32>,
+    #[serde(default)]
+    pub cover_ratio_note: Option<String>,
+    /// The cover must be RGB (not greyscale or CMYK).
+    #[serde(default)]
+    pub cover_rgb_only: bool,
+    #[serde(default)]
+    pub image_max_bytes: Option<u64>,
+    #[serde(default)]
+    pub image_max_pixels: Option<u64>,
+    /// Image types the store reads; empty takes any the EPUB allows.
+    #[serde(default)]
+    pub image_types: Vec<String>,
+    #[serde(default)]
+    pub svg_max_px: Option<u32>,
+    /// Largest XHTML document, in bytes.
+    #[serde(default)]
+    pub doc_max_bytes: Option<u64>,
+    /// Write `ibooks:specified-fonts` when fonts are embedded (Apple Books).
+    #[serde(default)]
+    pub specified_fonts: bool,
 }
 
-pub fn epub_rules() -> &'static EpubRules {
-    static RULES: OnceLock<EpubRules> = OnceLock::new();
-    RULES.get_or_init(|| {
-        toml::from_str(include_str!(
-            "../../../resources/platforms/epub-retail.toml"
-        ))
-        .expect("bundled epub-retail.toml is valid")
-    })
+fn yes() -> bool {
+    true
+}
+
+const GENERIC: &str = include_str!("../../../resources/stores/generic.toml");
+const KINDLE: &str = include_str!("../../../resources/stores/kindle.toml");
+const APPLE: &str = include_str!("../../../resources/stores/apple.toml");
+const KOBO: &str = include_str!("../../../resources/stores/kobo.toml");
+const GOOGLE: &str = include_str!("../../../resources/stores/google.toml");
+
+/// The bundled profile for a store.
+pub fn store_profile(store: Store) -> &'static StoreProfile {
+    static CELLS: [OnceLock<StoreProfile>; 5] = [
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+        OnceLock::new(),
+    ];
+    let (i, text) = match store {
+        Store::Generic => (0, GENERIC),
+        Store::Kindle => (1, KINDLE),
+        Store::Apple => (2, APPLE),
+        Store::Kobo => (3, KOBO),
+        Store::Google => (4, GOOGLE),
+    };
+    // Bundled and parsed in tests, so a failure is a build defect.
+    CELLS[i].get_or_init(|| toml::from_str(text).expect("bundled store profile parses"))
 }
 
 // ============================================================================
@@ -56,6 +119,15 @@ pub struct ImageInfo {
     pub extension: &'static str,
     pub width: u32,
     pub height: u32,
+    pub colour: ColourMode,
+}
+
+/// How an image stores colour, as far as its header says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ColourMode {
+    Rgb,
+    Grey,
+    Cmyk,
 }
 
 fn be16(b: &[u8], at: usize) -> Option<u32> {
@@ -79,6 +151,11 @@ pub fn sniff_image(bytes: &[u8]) -> Option<ImageInfo> {
             extension: "png",
             width: be32(bytes, 16)?,
             height: be32(bytes, 20)?,
+            // PNG colour types 0 and 4 are greyscale; 2, 3 and 6 are colour.
+            colour: match bytes.get(25) {
+                Some(0 | 4) => ColourMode::Grey,
+                _ => ColourMode::Rgb,
+            },
         });
     }
     if !bytes.starts_with(&[0xFF, 0xD8]) {
@@ -103,6 +180,12 @@ pub fn sniff_image(bytes: &[u8]) -> Option<ImageInfo> {
                 extension: "jpg",
                 height: be16(bytes, at + 5)?,
                 width: be16(bytes, at + 7)?,
+                // The frame's component count: 1 grey, 3 YCbCr, 4 CMYK/YCCK.
+                colour: match bytes.get(at + 9) {
+                    Some(1) => ColourMode::Grey,
+                    Some(4) => ColourMode::Cmyk,
+                    _ => ColourMode::Rgb,
+                },
             });
         }
         at += 2 + len;
@@ -110,25 +193,30 @@ pub fn sniff_image(bytes: &[u8]) -> Option<ImageInfo> {
     None
 }
 
-/// Retail problems with a cover, as warnings. The cover is never changed.
-pub fn cover_warnings(info: &ImageInfo, bytes: usize, rules: &EpubRules) -> Vec<String> {
+/// A store's problems with a cover, as warnings. The cover is never changed.
+pub fn cover_warnings(info: &ImageInfo, bytes: usize, store: &StoreProfile) -> Vec<String> {
     let mut out = Vec::new();
     let (w, h) = (info.width, info.height);
-    if w < rules.cover_min_width_px || h < rules.cover_min_height_px {
+    let name = &store.name;
+    if w < store.cover_min_width_px || h < store.cover_min_height_px {
         out.push(format!(
-            "The cover is {w} × {h} px. KDP needs at least {} × {} px; {} px tall is ideal.",
-            rules.cover_min_width_px, rules.cover_min_height_px, rules.cover_ideal_height_px
+            "The cover is {w} × {h} px. {} needs at least {} × {} px; {} px tall is ideal.",
+            store.cover_min_by.as_deref().unwrap_or(name),
+            store.cover_min_width_px,
+            store.cover_min_height_px,
+            store.cover_ideal_height_px
         ));
-    } else if w.min(h) < rules.cover_min_short_side_px {
+    } else if w.min(h) < store.cover_min_short_side_px {
         out.push(format!(
-            "The cover is {w} × {h} px. Apple Books wants at least {} px on the shorter side; {} px tall is ideal.",
-            rules.cover_min_short_side_px, rules.cover_ideal_height_px
+            "The cover is {w} × {h} px. {} wants at least {} px on the shorter side; {} px tall is ideal.",
+            store.cover_short_side_by.as_deref().unwrap_or(name),
+            store.cover_min_short_side_px,
+            store.cover_ideal_height_px
         ));
     }
-    if w.max(h) > rules.cover_max_side_px {
+    if let Some(max) = store.cover_max_side_px.filter(|max| w.max(h) > *max) {
         out.push(format!(
-            "The cover is {w} × {h} px. Stores accept at most {} px on a side.",
-            rules.cover_max_side_px
+            "The cover is {w} × {h} px. {name} accepts at most {max} px on a side."
         ));
     }
     if w > h {
@@ -136,13 +224,90 @@ pub fn cover_warnings(info: &ImageInfo, bytes: usize, rules: &EpubRules) -> Vec<
             "The cover is wider than it is tall. Ebook covers are portrait, about 1.6 times taller than wide."
                 .into(),
         );
+    } else if w > 0 {
+        let ratio = h as f32 / w as f32;
+        let low = store.cover_ratio_min.is_some_and(|min| ratio < min);
+        let high = store.cover_ratio_max.is_some_and(|max| ratio > max);
+        if low || high {
+            out.push(format!(
+                "The cover is {w} × {h} px, {ratio:.2} times taller than wide. {}.",
+                store
+                    .cover_ratio_note
+                    .as_deref()
+                    .unwrap_or("Its shape is unusual for this store")
+            ));
+        }
     }
-    if bytes as u64 > rules.cover_max_bytes {
+    if store.cover_rgb_only && info.colour != ColourMode::Rgb {
         out.push(format!(
-            "The cover file is {:.1} MB. Stores accept up to {} MB.",
-            bytes as f64 / 1_000_000.0,
-            rules.cover_max_bytes / 1_000_000
+            "The cover is saved in {}. {name} needs RGB colour; export it as RGB.",
+            match info.colour {
+                ColourMode::Cmyk => "CMYK",
+                _ => "greyscale",
+            }
         ));
+    } else if info.colour == ColourMode::Cmyk {
+        out.push(
+            "The cover is saved in CMYK, which ebook stores and readers show wrongly. Export it as RGB."
+                .into(),
+        );
+    }
+    if let Some(max) = store.cover_max_bytes.filter(|max| bytes as u64 > *max) {
+        out.push(format!(
+            "The cover file is {:.1} MB. {name} accepts up to {} MB.",
+            bytes as f64 / 1_000_000.0,
+            max / 1_000_000
+        ));
+    }
+    out
+}
+
+/// A store's problems with the package's other images and documents.
+pub fn package_warnings(store: &StoreProfile, assets: &[Asset], docs: &[Doc]) -> Vec<String> {
+    let mut out = Vec::new();
+    let name = &store.name;
+    for asset in assets.iter().filter(|a| {
+        a.media_type.starts_with("image/") && a.properties.as_deref() != Some("cover-image")
+    }) {
+        if store
+            .image_max_bytes
+            .is_some_and(|max| asset.bytes.len() as u64 > max)
+        {
+            out.push(format!(
+                "{} is over {} MB; {name} asks for smaller images.",
+                asset.href,
+                store.image_max_bytes.unwrap_or(0) / 1_000_000
+            ));
+        }
+        if !store.image_types.is_empty() && !store.image_types.contains(&asset.media_type) {
+            out.push(format!(
+                "{} is {}, which {name} doesn't read.",
+                asset.href, asset.media_type
+            ));
+        }
+        if let Some(info) = sniff_image(&asset.bytes) {
+            let pixels = info.width as u64 * info.height as u64;
+            if let Some(max) = store.image_max_pixels.filter(|max| pixels > *max) {
+                out.push(format!(
+                    "{} is {} × {} px ({:.1} million pixels). {name} takes at most {:.1} million.",
+                    asset.href,
+                    info.width,
+                    info.height,
+                    pixels as f64 / 1e6,
+                    max as f64 / 1e6
+                ));
+            }
+        }
+    }
+    if let Some(max) = store.doc_max_bytes {
+        for doc in docs.iter().filter(|d| d.body.len() as u64 > max) {
+            out.push(format!(
+                "“{}” is {:.1} MB of text. {name} suggests under {} MB per document; split the chapter in the manuscript.",
+                doc.title,
+                doc.body.len() as f64 / 1e6,
+                max / 1_000_000
+            ));
+        }
     }
     out
 }
@@ -890,6 +1055,7 @@ pub struct OpfInput<'a> {
     pub has_images: bool,
     /// Put `nav.xhtml` in the spine (no inline contents page).
     pub nav_in_spine: bool,
+    pub store: &'a StoreProfile,
 }
 
 pub fn build_opf(o: &OpfInput) -> String {
@@ -1031,6 +1197,11 @@ pub fn build_opf(o: &OpfInput) -> String {
         "<meta property=\"schema:accessibilitySummary\">{}</meta>\n",
         escape(&summary)
     ));
+    // Apple Books: use the embedded fonts and keep the book's alignment.
+    let specified_fonts = o.store.specified_fonts && ebook.embed_fonts;
+    if specified_fonts {
+        m.push_str("<meta property=\"ibooks:specified-fonts\">true</meta>\n");
+    }
     if let Some(cover) = o
         .assets
         .iter()
@@ -1076,14 +1247,24 @@ pub fn build_opf(o: &OpfInput) -> String {
             spine.push_str("<itemref idref=\"nav\"/>\n");
             nav_placed = true;
         }
-        spine.push_str(&format!("<itemref idref=\"{}\"/>\n", doc.id));
+        let linear = if doc.id == "cover" && !o.store.cover_in_reading_order {
+            " linear=\"no\""
+        } else {
+            ""
+        };
+        spine.push_str(&format!("<itemref idref=\"{}\"{linear}/>\n", doc.id));
     }
     if !nav_placed {
         spine.push_str("<itemref idref=\"nav\"/>\n");
     }
 
+    let prefix = if specified_fonts {
+        " prefix=\"ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/\""
+    } else {
+        ""
+    };
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\" xml:lang=\"{}\">\n<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n{m}</metadata>\n<manifest>\n{manifest}</manifest>\n<spine toc=\"ncx\">\n{spine}</spine>\n</package>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\" xml:lang=\"{}\"{prefix}>\n<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n{m}</metadata>\n<manifest>\n{manifest}</manifest>\n<spine toc=\"ncx\">\n{spine}</spine>\n</package>\n",
         escape(o.language)
     )
 }
@@ -1153,7 +1334,7 @@ pub fn build_package(
     extras: Extras,
     modified: &str,
 ) -> Result<EpubPackage, String> {
-    let rules = epub_rules();
+    let store = store_profile(inputs.edition.settings.ebook.store);
     let mut warnings: Vec<String> = Vec::new();
     let doc = build_doc(inputs, false, Target::Ebook);
     if !doc
@@ -1189,7 +1370,7 @@ pub fn build_package(
     match extras.cover {
         Some(bytes) => match sniff_image(&bytes) {
             Some(info) => {
-                warnings.extend(cover_warnings(&info, bytes.len(), rules));
+                warnings.extend(cover_warnings(&info, bytes.len(), store));
                 let href = format!("images/cover.{}", info.extension);
                 cover_doc = Some(Doc {
                     id: "cover".into(),
@@ -1215,10 +1396,14 @@ pub fn build_package(
                     .into(),
             ),
         },
-        None if ebook.cover_image_path.is_none() => warnings.push(
-            "No cover image. KDP takes the cover separately, but Apple Books, Kobo and Draft2Digital expect one inside the EPUB."
-                .into(),
-        ),
+        None if ebook.cover_image_path.is_none() && store.cover_expected => {
+            warnings.push(if ebook.store == Store::Generic {
+                "No cover image. KDP takes the cover separately, but Apple Books, Kobo and Draft2Digital expect one inside the EPUB."
+                    .into()
+            } else {
+                format!("No cover image. {} expects one inside the EPUB.", store.name)
+            })
+        }
         None => {}
     }
     if let Some(cover) = cover_doc {
@@ -1243,18 +1428,6 @@ pub fn build_package(
                 properties: None,
                 bytes: bytes.to_vec(),
             });
-        }
-    }
-    for asset in &assets {
-        if asset.media_type.starts_with("image/")
-            && asset.properties.is_none()
-            && asset.bytes.len() as u64 > rules.image_max_bytes
-        {
-            warnings.push(format!(
-                "{} is over {} MB; KDP asks for smaller images.",
-                asset.href,
-                rules.image_max_bytes / 1_000_000
-            ));
         }
     }
 
@@ -1299,6 +1472,8 @@ pub fn build_package(
         });
     }
 
+    warnings.extend(package_warnings(store, &assets, &docs));
+
     let identifier = identifier(inputs);
     let has_images = assets.iter().any(|a| a.media_type.starts_with("image/"));
     let css = build_css(
@@ -1323,6 +1498,7 @@ pub fn build_package(
         assets: &assets,
         has_images,
         nav_in_spine: contents_href.is_none(),
+        store,
     });
 
     Ok(EpubPackage {

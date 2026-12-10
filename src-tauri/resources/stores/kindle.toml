@@ -1,0 +1,22 @@
+# Kindle (KDP ebook).
+# Sources, checked 2026-12-10:
+# - KDP Help, "Kindle eBook Cover Image Guidelines"
+#   (https://kdp.amazon.com/en_US/help/topic/G6GTK3T3NUHKLEFX): ideal 2560 x 1600 px,
+#   at least 1000 x 625 px, at most 10000 x 10000 px, under 50 MB. KDP takes the
+#   cover as its own upload, so one inside the EPUB is optional.
+# - Kindle Publishing Guidelines (https://kdp.amazon.com/en_US/help/topic/GH4DRT75GWWAGBTU):
+#   body text at the reader's default size and line height, no imposed text
+#   colour, images under 5 MB. Arnora Publish's stylesheet already leaves body
+#   size, line height and colour to the reader.
+# Tweak: a cover page inside the EPUB is kept out of the reading order
+# (linear="no"), so Kindle doesn't show the cover twice.
+
+name = "Kindle"
+cover_expected = false
+cover_in_reading_order = false
+cover_min_width_px = 625
+cover_min_height_px = 1000
+cover_ideal_height_px = 2560
+cover_max_side_px = 10000
+cover_max_bytes = 50_000_000
+image_max_bytes = 5_000_000

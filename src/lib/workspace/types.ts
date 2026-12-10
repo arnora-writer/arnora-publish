@@ -49,7 +49,12 @@ export interface EbookSettings {
   cover_image_path: string | null;
   embed_fonts: boolean;
   accessibility_summary: string | null;
+  /** The store this EPUB is tuned for. Older editions have none: generic. */
+  store?: Store;
 }
+
+/** `db::publish::Store` */
+export type Store = "generic" | "kindle" | "apple" | "kobo" | "google";
 
 export interface Edition {
   id: string;

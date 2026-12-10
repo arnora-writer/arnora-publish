@@ -17,7 +17,9 @@ import {
   htmlToParagraphs,
   inEdition,
   EDITION_KINDS,
+  STORES,
   isPrint,
+  storeInfo,
   kindInfo,
   matterIn,
   matterInfo,
@@ -52,6 +54,9 @@ describe("editions", () => {
     expect(kindInfo("ingram").label).toBe("IngramSpark");
     expect(kindInfo("d2d_paperback").defaultName).toBe("D2D Print");
     expect(kindInfo("lulu_hardcover").label).toBe("Lulu hardcover");
+    expect(storeInfo("apple").label).toBe("Apple Books");
+    expect(storeInfo(undefined).value).toBe("generic");
+    expect(STORES.map((s) => s.value)).toEqual(["generic", "kindle", "apple", "kobo", "google"]);
     expect(kindInfo("nope" as never).kind).toBe("paperback");
     expect(isPrint("hardcover")).toBe(true);
     expect(isPrint("epub")).toBe(false);

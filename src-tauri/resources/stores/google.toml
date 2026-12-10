@@ -1,0 +1,13 @@
+# Google Play Books.
+# Source: Google Play Books Partner Center Help, "EPUB files"
+# (https://support.google.com/books/partner/answer/3316879), checked
+# 2026-12-10: EPUB 3 preferred (Arnora Publish writes EPUB 3); static GIF,
+# JPEG, PNG and SVG images; SVG at most 3200 px wide or high; no JavaScript,
+# multi-column layout or MathML (Arnora Publish writes none). Google suggests
+# running EPUBCheck before upload.
+
+name = "Google Play Books"
+cover_expected = true
+cover_ideal_height_px = 2560
+image_types = ["image/gif", "image/jpeg", "image/png", "image/svg+xml"]
+svg_max_px = 3200

@@ -862,6 +862,12 @@ describe("Workspace", { timeout: 20000 }, () => {
       await vi.advanceTimersByTimeAsync(600);
     };
 
+    expect(screen.getByText(/strictest cover rules/)).toBeTruthy();
+    await fireEvent.change(screen.getByLabelText("Tuned for"), { target: { value: "kobo" } });
+    await flush();
+    expect(saved().settings.ebook?.store).toBe("kobo");
+    expect(screen.getByText(/Kobo's cover shape/)).toBeTruthy();
+
     vi.mocked(open).mockResolvedValueOnce("/art/cover.jpg");
     await fireEvent.click(screen.getByRole("button", { name: "Choose cover…" }));
     await screen.findByText("cover.jpg");

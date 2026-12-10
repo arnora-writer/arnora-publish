@@ -1,0 +1,16 @@
+# Kobo.
+# Source: Kobo's EPUB spec (https://github.com/kobolabs/epub-spec), checked
+# 2026-12-10: the cover sits in its own XHTML page as an <img> (not a CSS
+# background) and is named by <meta name="cover">, which Arnora Publish always
+# does; the suggested cover ratio is 3:4 (width:height), and covers can't be
+# GIF; keep each XHTML file under 10 MB of embedded content (a recommendation,
+# not a hard limit); fonts referenced in the CSS must be embedded, which
+# Arnora Publish only does when it embeds them.
+
+name = "Kobo"
+cover_expected = true
+cover_ideal_height_px = 1600
+cover_ratio_min = 1.2
+cover_ratio_max = 1.7
+cover_ratio_note = "Kobo suggests 3:4 (width to height)"
+doc_max_bytes = 10_000_000
