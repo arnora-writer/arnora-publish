@@ -94,4 +94,7 @@ npm run verify:macos-signature   # after a macOS build
   `--target universal-apple-darwin`, never with a later `lipo` step.
 - `scripts/verify-macos-signature.sh` runs in the Release Build workflow and must pass
   before a macOS build is shared.
+- GitHub's hosted macOS runners never pick up this account's jobs, so the macOS job in
+  Release Build runs only on a manual dispatch. Mac builds are made locally with
+  `npm run build:macos`.
 - No tag or GitHub release without the owner's go-ahead.

@@ -30,6 +30,28 @@ report it. As a last resort you can clear the download flag in Terminal:
 xattr -dr com.apple.quarantine "/Applications/Arnora Publish.app"
 ```
 
+## Building on a Mac
+
+GitHub's hosted Mac machines don't pick up this project's builds, so the macOS installer
+is built on your own Mac. One-time setup, in Terminal:
+
+```bash
+xcode-select --install                                   # Apple's command line tools
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust
+brew install node@22                                     # or the installer from nodejs.org
+```
+
+Then, from a checkout of this repository:
+
+```bash
+npm run build:macos              # universal app for Apple Silicon and Intel Macs
+npm run build:macos -- --native  # only this Mac's chip, faster
+```
+
+The script builds, ad-hoc signs and checks the app. The `.dmg` ends up in
+`src-tauri/target/universal-apple-darwin/release/bundle/dmg/` (or
+`src-tauri/target/release/bundle/dmg/` with `--native`).
+
 ## Developing
 
 Requirements: Node 22, Rust (stable), and on Linux the WebKitGTK 4.1 development

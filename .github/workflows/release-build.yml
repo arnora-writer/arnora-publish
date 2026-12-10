@@ -33,6 +33,7 @@ concurrency:
 
 jobs:
   bundle:
+
     name: Bundle (${{ matrix.target }})
     strategy:
       fail-fast: false
@@ -47,6 +48,11 @@ jobs:
           - platform: windows-latest
             target: x86_64-pc-windows-msvc
             args: ""
+        # GitHub never assigns a macOS runner to this account's jobs (they sit queued,
+        # then cancel after 15 minutes with no logs), so the macOS build runs only when
+        # the workflow is started by hand. Build it on a Mac with: npm run build:macos
+        exclude:
+          - platform: ${{ github.event_name == 'workflow_dispatch' && 'none' || 'macos-latest' }}
 
     runs-on: ${{ matrix.platform }}
 

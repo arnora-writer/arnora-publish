@@ -24,6 +24,7 @@
     "test:rust": "cd src-tauri && cargo test --all-features",
     "check:all": "npm run check && npm run format:check && npm run lint && npm run format:rust:check && npm run lint:rust",
     "verify:macos-signature": "bash scripts/verify-macos-signature.sh",
+    "build:macos": "bash scripts/build-macos.sh",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "dependencies": {
