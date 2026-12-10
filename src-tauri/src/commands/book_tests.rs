@@ -10,6 +10,10 @@ fn word_fixture() -> PathBuf {
     fixtures().join("docx/word-style.docx")
 }
 
+fn scrivener_fixture() -> PathBuf {
+    fixtures().join("scrivener/The Lantern Ledger.scriv")
+}
+
 fn markdown_fixture() -> PathBuf {
     fixtures().join("markdown/manuscript.md")
 }
@@ -37,7 +41,10 @@ fn a_word_file_becomes_a_book_file_that_reaches_the_ir() {
     assert_eq!(source.kind, SourceKind::Docx);
     assert!(source.path.ends_with("word-style.docx"));
     assert_eq!(source.content_hash.len(), 64);
-    assert_eq!(source.content_hash, file_hash(&word_fixture()).unwrap());
+    assert_eq!(
+        source.content_hash,
+        crate::parsers::source_hash(&word_fixture()).unwrap()
+    );
     // The importer's mapping is kept for re-import.
     let stored: DocxOptions = serde_json::from_str(&source.options).unwrap();
     assert!(!stored.heading_roles.is_empty());
@@ -100,6 +107,37 @@ fn a_markdown_manuscript_becomes_a_book_file() {
 }
 
 #[test]
+fn a_scrivener_project_becomes_a_book_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ledger.arnorabook");
+    let preview = preview_manuscript_import_at(&scrivener_fixture());
+    assert_eq!(preview.chapter_count, 3);
+    assert_eq!(preview.skipped_documents.len(), 2);
+
+    let open = create_book(&scrivener_fixture(), &path, None).unwrap();
+    let info = book_info(&open.path, &open.conn).unwrap();
+    assert_eq!(info.book.title, "The Lantern Ledger");
+    let source = info.source.unwrap();
+    assert_eq!(source.kind, SourceKind::Scrivener);
+    assert_eq!(
+        source.content_hash,
+        crate::parsers::source_hash(&scrivener_fixture()).unwrap()
+    );
+
+    let book = ir::build_book(&open.conn, &open.book_id).unwrap();
+    assert!(
+        matches!(&book.sections[0], Section::Part { title, .. } if title == "Part One: The Harbour")
+    );
+    let chapters = chapters(&book);
+    assert_eq!(chapters.len(), 3);
+    assert_eq!(chapters[0].title, "The Lamp Room");
+}
+
+fn preview_manuscript_import_at(path: &Path) -> DocxPreview {
+    crate::parsers::preview_manuscript(path, None).unwrap()
+}
+
+#[test]
 fn create_never_overwrites_and_cleans_up_after_a_bad_source() {
     let dir = tempfile::tempdir().unwrap();
     let existing = dir.path().join("taken.arnorabook");
@@ -118,7 +156,7 @@ fn create_never_overwrites_and_cleans_up_after_a_bad_source() {
 #[test]
 fn insert_rolls_back_when_the_source_vanishes() {
     let mut conn = db::open_in_memory().unwrap();
-    let parsed = docx::parse_docx(word_fixture(), None).unwrap();
+    let parsed = crate::parsers::docx::parse_docx(word_fixture(), None).unwrap();
     let err = insert_parsed(&mut conn, &parsed, Path::new("/no/such/file.docx"), None);
     assert!(err.unwrap_err().contains("Couldn't read"));
     assert!(db::get_book(&conn).unwrap().is_none());
@@ -188,28 +226,34 @@ fn write_book_file_samples() {
 
     let dir = PathBuf::from(std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR"));
     std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("the-lantern-keeper.arnorabook");
-    let _ = std::fs::remove_file(&path);
-    let open = create_book(&word_fixture(), &path, None).unwrap();
-    let id = open.book_id;
+    for (source, stem) in [
+        (word_fixture(), "the-lantern-keeper"),
+        (scrivener_fixture(), "the-lantern-ledger-scrivener"),
+    ] {
+        let path = dir.join(format!("{stem}.arnorabook"));
+        let _ = std::fs::remove_file(&path);
+        let open = create_book(&source, &path, None).unwrap();
+        let id = open.book_id;
 
-    let mut print =
-        create_edition_in(&open.conn, &id, "Paperback", EditionKind::Paperback).unwrap();
-    print.trim_size = Some("6x9".into());
-    crate::db::publish::update_edition(&open.conn, &print).unwrap();
-    let inputs = print_pdf::gather_inputs(&open.conn, &print.id, 2026).unwrap();
-    // The fixture is shorter than KDP's 24-page minimum, which preflight
-    // blocks on export, so lay it out and write the PDF directly.
-    let layout = print_pdf::lay_out_inputs(&inputs).unwrap();
-    let bytes = print_pdf::export_pdf(&layout, print_pdf::now_datetime()).unwrap();
-    std::fs::write(dir.join("the-lantern-keeper-paperback-6x9.pdf"), bytes).unwrap();
+        let mut print =
+            create_edition_in(&open.conn, &id, "Paperback", EditionKind::Paperback).unwrap();
+        print.trim_size = Some("6x9".into());
+        crate::db::publish::update_edition(&open.conn, &print).unwrap();
+        let inputs = print_pdf::gather_inputs(&open.conn, &print.id, 2026).unwrap();
+        // The fixtures are shorter than KDP's 24-page minimum, which preflight
+        // blocks on export, so lay them out and write the PDF directly.
+        let layout = print_pdf::lay_out_inputs(&inputs).unwrap();
+        let bytes = print_pdf::export_pdf(&layout, print_pdf::now_datetime()).unwrap();
+        std::fs::write(dir.join(format!("{stem}-paperback-6x9.pdf")), bytes).unwrap();
 
-    let ebook = create_edition_in(&open.conn, &id, "Ebook", EditionKind::Epub).unwrap();
-    let inputs = epub::gather_inputs(&open.conn, &ebook.id, 2026).unwrap();
-    let extras = epub::Extras {
-        cover: None,
-        ornament_png: None,
-    };
-    let pkg = epub::build_package(&inputs, extras, "2026-12-10T12:00:00Z").unwrap();
-    epub::write_epub(&pkg, dir.join("the-lantern-keeper.epub").to_str().unwrap()).unwrap();
+        let ebook = create_edition_in(&open.conn, &id, "Ebook", EditionKind::Epub).unwrap();
+        let inputs = epub::gather_inputs(&open.conn, &ebook.id, 2026).unwrap();
+        let extras = epub::Extras {
+            cover: None,
+            ornament_png: None,
+        };
+        let pkg = epub::build_package(&inputs, extras, "2026-12-10T12:00:00Z").unwrap();
+        let epub_path = dir.join(format!("{stem}.epub"));
+        epub::write_epub(&pkg, epub_path.to_str().unwrap()).unwrap();
+    }
 }

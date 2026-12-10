@@ -24,7 +24,9 @@ Carried over so far:
   manuscript reader (`src-tauri/src/parsers/docx/`). Its storage now uses Arnora
   Publish's own book file (`src-tauri/src/db/`) instead of Kindling's projects.
 
-Scrivener RTF reading arrives in a later phase and will be listed here.
+- Kindling's Scrivener reader, in `src-tauri/src/parsers/scrivener/`: the `.scrivx`
+  binder parser and the RTF to HTML converter (from `parsers/scrivener.rs`), rebuilt to
+  read a Scrivener project as a finished manuscript.
 
 Kindling's artwork, its Press design system and its app icons are **not** used. The
 Arnora mark and app icons in `static/arnora/` and `src-tauri/icons/` are original.

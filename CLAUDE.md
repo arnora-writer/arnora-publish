@@ -45,9 +45,15 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   `print_layout.rs` + Typst PDF, `epub.rs`, `preflight.rs`, `cover_spec.rs`,
   `platform.rs`). Every command must also be listed in `generate_handler!` in
   `src-tauri/src/lib.rs`, or it fails only at runtime.
-- `src-tauri/src/parsers/docx/`: the `.docx` and Markdown manuscript reader. It returns
-  a `ParsedDocx` (book, chapters, scenes, mapping preview); `commands/book.rs` writes it.
-  Fixtures: `src-tauri/tests/fixtures/`.
+- `src-tauri/src/parsers/`: manuscript readers. `docx/` reads `.docx` and Markdown,
+  `scrivener/` reads Scrivener 3 projects (Draft folder only, honouring "Include in
+  Compile"; `rtf.rs` turns `content.rtf` into HTML). All return a `ParsedDocx` (book,
+  chapters, scenes, mapping preview); `parsers::parse_manuscript` picks the reader and
+  `commands/book.rs` writes the result. Fixtures: `src-tauri/tests/fixtures/` (the
+  `.scriv` bundle there is fictional, like every fixture).
+- `src-tauri/src/commands/manuscript_update.rs`: Update manuscript. Re-reads the source,
+  matches chapters by title, then by place between matched chapters, and scenes the
+  same way. Matched rows keep their ids, so print flags stay. Preview before apply.
 - Sample outputs for a visual check: `ARNORA_SAMPLE_DIR=dir cargo test --lib
   write_samples -- --ignored` (preset PDFs) and `... write_book_file_samples -- --ignored`
   (a book file, PDF and EPUB from the Word fixture).

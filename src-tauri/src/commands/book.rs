@@ -5,14 +5,14 @@
 
 use rusqlite::Connection;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
 use super::state::{AppState, OpenBook};
 use crate::db::{self, BookMeta, Source};
 use crate::kindling_derived::html::count_words;
-use crate::parsers::docx::{self, DocxOptions, DocxPreview, ParsedDocx};
+use crate::parsers::docx::{DocxOptions, DocxPreview, ParsedDocx};
+use crate::parsers::{self, source_hash};
 
 type CmdResult<T> = Result<T, String>;
 
@@ -37,17 +37,6 @@ pub struct ChapterOutline {
     pub is_part: bool,
     pub scene_count: usize,
     pub word_count: usize,
-}
-
-/// SHA-256 of a file, hex encoded. Tells Update manuscript whether the
-/// source changed since it was imported.
-pub fn file_hash(path: &Path) -> CmdResult<String> {
-    let bytes =
-        std::fs::read(path).map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
-    Ok(Sha256::digest(&bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect())
 }
 
 pub fn outline(conn: &Connection, book_id: &uuid::Uuid) -> CmdResult<Vec<ChapterOutline>> {
@@ -88,7 +77,7 @@ pub fn insert_parsed(
     let source = Source {
         kind: parsed.source_kind,
         path: source_path.display().to_string(),
-        content_hash: file_hash(source_path)?,
+        content_hash: source_hash(source_path)?,
         options: serde_json::to_string(options.unwrap_or(&parsed.preview.options)).map_err(err)?,
         imported_at: chrono::Utc::now().to_rfc3339(),
     };
@@ -111,7 +100,7 @@ pub fn create_book(
     book_path: &Path,
     options: Option<&DocxOptions>,
 ) -> CmdResult<OpenBook> {
-    let parsed = docx::parse_manuscript(source, options).map_err(err)?;
+    let parsed = parsers::parse_manuscript(source, options)?;
     let mut conn = db::create_book_file(book_path).map_err(err)?;
     if let Err(e) = insert_parsed(&mut conn, &parsed, source, options) {
         drop(conn);
@@ -164,7 +153,7 @@ pub async fn preview_manuscript_import(
     path: String,
     options: Option<DocxOptions>,
 ) -> CmdResult<DocxPreview> {
-    docx::preview(&path, options.as_ref()).map_err(err)
+    parsers::preview_manuscript(Path::new(&path), options.as_ref())
 }
 
 /// Make a new book file at `book_path` from the manuscript at `source_path`,

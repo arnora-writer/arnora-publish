@@ -113,10 +113,14 @@ pub struct DocxPreview {
     pub single_blank_runs: u32,
     pub multi_blank_runs: u32,
     pub dropped: Dropped,
+    /// Scrivener only: Draft items left out because "Include in Compile" is
+    /// off, by title.
+    pub skipped_documents: Vec<String>,
     /// The options this preview used, with every detected level filled in.
     pub options: DocxOptions,
 }
 
+#[derive(Debug)]
 pub struct ParsedDocx {
     pub book: BookMeta,
     pub source_kind: SourceKind,
@@ -161,7 +165,7 @@ fn part_line(text: &str) -> bool {
 /// "Chapter 1: The Mill" → "The Mill". The print template already sets the
 /// chapter number above the title, so a numbered prefix would print twice.
 /// A heading that is only "Chapter 1" stays as it is.
-fn chapter_title(heading: &str) -> String {
+pub(crate) fn chapter_title(heading: &str) -> String {
     let trimmed = heading.trim();
     let mut words = trimmed.splitn(3, char::is_whitespace);
     let (Some(first), Some(number)) = (words.next(), words.next()) else {
@@ -570,7 +574,7 @@ fn analyse_document(doc: read::Document, options: Option<&DocxOptions>) -> Analy
     }
 }
 
-fn file_stem(path: &Path) -> String {
+pub(crate) fn file_stem(path: &Path) -> String {
     path.file_stem()
         .and_then(|s| s.to_str())
         .map(str::trim)
@@ -688,6 +692,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         single_blank_runs: outline.single_blank_runs,
         multi_blank_runs: outline.multi_blank_runs,
         dropped: analysis.dropped,
+        skipped_documents: Vec::new(),
         options: options.clone(),
     };
     ParsedDocx {
