@@ -1,0 +1,201 @@
+use super::*;
+use uuid::Uuid;
+
+fn book_with_chapter(conn: &Connection) -> (BookMeta, Chapter) {
+    let book = BookMeta::new("The Lantern Ledger");
+    insert_book(conn, &book).unwrap();
+    let chapter = Chapter::new(book.id, "One", 0);
+    insert_chapter(conn, &chapter).unwrap();
+    (book, chapter)
+}
+
+#[test]
+fn a_new_file_is_stamped_and_reopens() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.arnorabook");
+    {
+        let conn = create_book_file(&path).unwrap();
+        insert_book(&conn, &BookMeta::new("Northlight")).unwrap();
+    }
+    let conn = open_book_file(&path).unwrap();
+    assert_eq!(pragma_i32(&conn, "application_id").unwrap(), APPLICATION_ID);
+    assert_eq!(pragma_i32(&conn, "user_version").unwrap(), SCHEMA_VERSION);
+    assert_eq!(get_book(&conn).unwrap().unwrap().title, "Northlight");
+    // Rollback journal, so the book stays a single file.
+    let journal: String = conn
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_ne!(journal.to_lowercase(), "wal");
+}
+
+#[test]
+fn create_refuses_to_overwrite() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.arnorabook");
+    std::fs::write(&path, b"keep me").unwrap();
+    assert!(matches!(
+        create_book_file(&path),
+        Err(BookFileError::AlreadyExists(_))
+    ));
+    assert_eq!(std::fs::read(&path).unwrap(), b"keep me");
+}
+
+#[test]
+fn open_rejects_other_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = dir.path().join("notes.arnorabook");
+    std::fs::write(&text, b"not a database").unwrap();
+    assert!(matches!(
+        open_book_file(&text),
+        Err(BookFileError::NotABookFile(_))
+    ));
+
+    let other = dir.path().join("other.sqlite");
+    Connection::open(&other)
+        .unwrap()
+        .execute_batch("CREATE TABLE t (x)")
+        .unwrap();
+    assert!(matches!(
+        open_book_file(&other),
+        Err(BookFileError::NotABookFile(_))
+    ));
+
+    assert!(matches!(
+        open_book_file(&dir.path().join("missing.arnorabook")),
+        Err(BookFileError::NotABookFile(_))
+    ));
+}
+
+#[test]
+fn open_refuses_a_file_from_a_newer_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("book.arnorabook");
+    let conn = create_book_file(&path).unwrap();
+    conn.execute_batch(&format!("PRAGMA user_version = {}", SCHEMA_VERSION + 1))
+        .unwrap();
+    drop(conn);
+    assert!(matches!(open_book_file(&path), Err(BookFileError::TooNew)));
+    assert_eq!(
+        String::from(BookFileError::TooNew),
+        "This book was saved by a newer version of Arnora Publish. Update the app to open it."
+    );
+}
+
+#[test]
+fn initialize_is_idempotent() {
+    let conn = open_in_memory().unwrap();
+    initialize_schema(&conn).unwrap();
+    initialize_schema(&conn).unwrap();
+    assert!(get_book(&conn).unwrap().is_none());
+}
+
+#[test]
+fn book_details_update_but_keep_id_and_created_at() {
+    let conn = open_in_memory().unwrap();
+    let (book, _) = book_with_chapter(&conn);
+    let mut edited = book.clone();
+    edited.subtitle = Some("A Novel".into());
+    edited.author = Some("Mara Quill".into());
+    edited.language = "en-GB".into();
+    update_book(&conn, &edited).unwrap();
+    let stored = get_book(&conn).unwrap().unwrap();
+    assert_eq!(stored.id, book.id);
+    assert_eq!(stored.created_at, book.created_at);
+    assert_eq!(stored.subtitle.as_deref(), Some("A Novel"));
+    assert_eq!(stored.author.as_deref(), Some("Mara Quill"));
+    assert_eq!(stored.language, "en-GB");
+
+    let mut missing = book;
+    missing.id = Uuid::new_v4();
+    assert!(update_book(&conn, &missing).is_err());
+}
+
+#[test]
+fn chapters_and_scenes_come_back_in_order() {
+    let conn = open_in_memory().unwrap();
+    let (book, one) = book_with_chapter(&conn);
+    let part = Chapter::new(book.id, "Part One", -1).with_is_part(true);
+    insert_chapter(&conn, &part).unwrap();
+    insert_scene(
+        &conn,
+        &Scene::new(one.id, "Second", 1).with_html("<p>b</p>"),
+    )
+    .unwrap();
+    insert_scene(&conn, &Scene::new(one.id, "First", 0).with_html("<p>a</p>")).unwrap();
+
+    let chapters = get_chapters(&conn, &book.id).unwrap();
+    assert_eq!(
+        chapters
+            .iter()
+            .map(|c| (c.title.as_str(), c.is_part))
+            .collect::<Vec<_>>(),
+        [("Part One", true), ("One", false)]
+    );
+    let scenes = get_scenes(&conn, &one.id).unwrap();
+    assert_eq!(
+        scenes.iter().map(|s| s.html.as_str()).collect::<Vec<_>>(),
+        ["<p>a</p>", "<p>b</p>"]
+    );
+
+    delete_scene(&conn, &scenes[0].id).unwrap();
+    assert_eq!(get_scenes(&conn, &one.id).unwrap().len(), 1);
+    delete_chapter(&conn, &one.id).unwrap();
+    assert!(get_scenes(&conn, &one.id).unwrap().is_empty());
+}
+
+#[test]
+fn replace_manuscript_swaps_every_chapter() {
+    let mut conn = open_in_memory().unwrap();
+    let (book, old) = book_with_chapter(&conn);
+    insert_scene(&conn, &Scene::new(old.id, "Old", 0)).unwrap();
+
+    let new = Chapter::new(book.id, "New", 0);
+    let scene = Scene::new(new.id, "New scene", 0).with_html("<p>new</p>");
+    replace_manuscript(&mut conn, &book.id, std::slice::from_ref(&new), &[scene]).unwrap();
+
+    let chapters = get_chapters(&conn, &book.id).unwrap();
+    assert_eq!(chapters, std::slice::from_ref(&new));
+    assert!(get_scenes(&conn, &old.id).unwrap().is_empty());
+    assert_eq!(get_scenes(&conn, &new.id).unwrap()[0].html, "<p>new</p>");
+}
+
+#[test]
+fn replace_manuscript_rolls_back_on_failure() {
+    let mut conn = open_in_memory().unwrap();
+    let (book, old) = book_with_chapter(&conn);
+    // A scene whose chapter isn't in the batch breaks the foreign key.
+    let orphan = Scene::new(Uuid::new_v4(), "Orphan", 0);
+    assert!(replace_manuscript(&mut conn, &book.id, &[], &[orphan]).is_err());
+    assert_eq!(get_chapters(&conn, &book.id).unwrap(), [old]);
+}
+
+#[test]
+fn source_is_stored_and_replaced() {
+    let conn = open_in_memory().unwrap();
+    let (book, _) = book_with_chapter(&conn);
+    assert!(get_source(&conn, &book.id).unwrap().is_none());
+    let mut source = Source {
+        kind: SourceKind::Docx,
+        path: "/books/ledger.docx".into(),
+        content_hash: "abc".into(),
+        options: "{}".into(),
+        imported_at: "2026-12-10T00:00:00Z".into(),
+    };
+    set_source(&conn, &book.id, &source).unwrap();
+    source.kind = SourceKind::Markdown;
+    source.content_hash = "def".into();
+    set_source(&conn, &book.id, &source).unwrap();
+    assert_eq!(get_source(&conn, &book.id).unwrap(), Some(source));
+}
+
+#[test]
+fn source_kinds_round_trip_as_text() {
+    for kind in [
+        SourceKind::Docx,
+        SourceKind::Markdown,
+        SourceKind::Scrivener,
+    ] {
+        assert_eq!(SourceKind::parse(kind.as_str()), Some(kind));
+    }
+    assert_eq!(SourceKind::parse("pages"), None);
+}

@@ -5,7 +5,7 @@ description = "Turn a finished manuscript into upload-ready print PDFs and retai
 authors = ["Arnora Publish contributors"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 
 [lib]
 name = "arnora_publish_lib"
@@ -20,6 +20,26 @@ tauri-plugin-opener = "2"
 tauri-plugin-dialog = "2.6"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Book files and the publishing engine, at the versions the Arnora Writer fork used.
+rusqlite = { version = "0.41", features = ["bundled"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+quick-xml = "0.41"
+thiserror = "2"
+zip = "9"
+toml = "0.9"
+base64 = "0.22"
+serde_norway = "0.9.42"
+tempfile = "3"
+# Content hash of the imported manuscript, for Update manuscript. Already in the lockfile.
+sha2 = "0.10"
+typst = "=0.15.1"
+typst-layout = "=0.15.1"
+typst-pdf = "=0.15.1"
+typst-render = "=0.15.1"
+
+[dev-dependencies]
+tiny-skia = "0.12"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"

@@ -13,14 +13,24 @@ Carried over so far:
 
 - Tooling: the commitlint, ESLint, Prettier and TypeScript configuration, the git hooks
   in `.githooks/`, and the AppImage repack and check scripts in `scripts/`.
+- Kindling helpers, in `src-tauri/src/kindling_derived/`: smart quotes and dash cleanup
+  (from `commands/export.rs`), the tolerant HTML event reader and word count (from
+  `parsers/html.rs` and `db/writing.rs`), and the line-break control characters (from
+  `parsers/xml_text.rs`).
+- The publishing engine written for Arnora Writer on top of Kindling: the Book IR, print
+  layout and Typst PDF, retail EPUB, EPUBCheck runner, preflight, cover spec, platform
+  rules, presets and pen-name profiles (`src-tauri/src/commands/publish/`,
+  `src-tauri/src/db/publish/`, `src-tauri/resources/`), and the `.docx` / Markdown
+  manuscript reader (`src-tauri/src/parsers/docx/`). Its storage now uses Arnora
+  Publish's own book file (`src-tauri/src/db/`) instead of Kindling's projects.
 
-Later phases add the Publish engine and the Kindling helpers it uses (smart quotes and
-dashes, HTML and XML text parsing, Scrivener RTF reading). Each will be listed here.
+Scrivener RTF reading arrives in a later phase and will be listed here.
 
 Kindling's artwork, its Press design system and its app icons are **not** used. The
 Arnora mark and app icons in `static/arnora/` and `src-tauri/icons/` are original.
 
 ## Fonts
 
-Book fonts bundled in later phases are under the SIL Open Font License; each ships with
-its licence file beside it.
+The book fonts in `src-tauri/resources/fonts/` (EB Garamond, Cormorant Garamond,
+Spectral, Libre Baskerville, Literata) are under the SIL Open Font License 1.1; each
+family's licence file sits beside its fonts.

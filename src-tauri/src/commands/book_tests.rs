@@ -1,0 +1,215 @@
+use super::*;
+use crate::commands::publish::ir::{self, Block, Inline, Section};
+use crate::db::SourceKind;
+
+fn fixtures() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+fn word_fixture() -> PathBuf {
+    fixtures().join("docx/word-style.docx")
+}
+
+fn markdown_fixture() -> PathBuf {
+    fixtures().join("markdown/manuscript.md")
+}
+
+fn chapters(book: &ir::Book) -> Vec<&ir::ChapterIr> {
+    book.sections
+        .iter()
+        .filter_map(|s| match s {
+            Section::Chapter(c) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_word_file_becomes_a_book_file_that_reaches_the_ir() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("lantern.arnorabook");
+    let open = create_book(&word_fixture(), &path, None).unwrap();
+    assert!(path.is_file());
+
+    let info = book_info(&open.path, &open.conn).unwrap();
+    assert_eq!(info.book.title, "The Lantern Keeper");
+    let source = info.source.unwrap();
+    assert_eq!(source.kind, SourceKind::Docx);
+    assert!(source.path.ends_with("word-style.docx"));
+    assert_eq!(source.content_hash.len(), 64);
+    assert_eq!(source.content_hash, file_hash(&word_fixture()).unwrap());
+    // The importer's mapping is kept for re-import.
+    let stored: DocxOptions = serde_json::from_str(&source.options).unwrap();
+    assert!(!stored.heading_roles.is_empty());
+
+    assert_eq!(info.outline.iter().filter(|c| c.is_part).count(), 2);
+    let mill = info.outline.iter().find(|c| c.title == "The Mill").unwrap();
+    assert_eq!(mill.scene_count, 2);
+    assert!(mill.word_count > 0);
+
+    let book = ir::build_book(&open.conn, &open.book_id).unwrap();
+    let chapters = chapters(&book);
+    assert_eq!(chapters.len(), 3);
+    let mill = chapters[0];
+    assert_eq!(mill.title, "The Mill");
+    let Block::Paragraph { inlines, .. } = &mill.blocks[0] else {
+        panic!("expected a paragraph, got {:?}", mill.blocks[0]);
+    };
+    let italic: Vec<_> = inlines
+        .iter()
+        .filter_map(|i| match i {
+            Inline::Text(r) if r.italic => Some(r.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(italic, ["slowly"]);
+    // Typography runs once in the IR: straight quotes curl.
+    let Block::Paragraph { inlines, .. } = &mill.blocks[1] else {
+        panic!("expected a paragraph");
+    };
+    assert_eq!(
+        ir::plain_text(inlines),
+        "\u{201C}Who\u{2019}s there?\u{201D} she said."
+    );
+    assert_eq!(
+        mill.blocks
+            .iter()
+            .filter(|b| matches!(b, Block::SceneBreak { .. }))
+            .count(),
+        1
+    );
+
+    // It reopens from disk with the same book.
+    let id = open.book_id;
+    drop(open);
+    let reopened = open_book_at(&path).unwrap();
+    assert_eq!(reopened.book_id, id);
+}
+
+#[test]
+fn a_markdown_manuscript_becomes_a_book_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("street.arnorabook");
+    let open = create_book(&markdown_fixture(), &path, None).unwrap();
+    let info = book_info(&open.path, &open.conn).unwrap();
+    assert_eq!(info.source.unwrap().kind, SourceKind::Markdown);
+    let book = ir::build_book(&open.conn, &open.book_id).unwrap();
+    let chapters = chapters(&book);
+    assert_eq!(chapters.len(), 2);
+    assert_eq!(chapters[0].title, "The Long Street");
+}
+
+#[test]
+fn create_never_overwrites_and_cleans_up_after_a_bad_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let existing = dir.path().join("taken.arnorabook");
+    std::fs::write(&existing, b"keep").unwrap();
+    assert!(create_book(&word_fixture(), &existing, None).is_err());
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep");
+
+    // A source that doesn't parse leaves no book file behind.
+    let bad = dir.path().join("bad.docx");
+    std::fs::write(&bad, b"not a zip").unwrap();
+    let path = dir.path().join("bad.arnorabook");
+    assert!(create_book(&bad, &path, None).is_err());
+    assert!(!path.exists());
+}
+
+#[test]
+fn insert_rolls_back_when_the_source_vanishes() {
+    let mut conn = db::open_in_memory().unwrap();
+    let parsed = docx::parse_docx(word_fixture(), None).unwrap();
+    let err = insert_parsed(&mut conn, &parsed, Path::new("/no/such/file.docx"), None);
+    assert!(err.unwrap_err().contains("Couldn't read"));
+    assert!(db::get_book(&conn).unwrap().is_none());
+}
+
+#[test]
+fn opening_needs_a_book_inside() {
+    let dir = tempfile::tempdir().unwrap();
+    let empty = dir.path().join("empty.arnorabook");
+    drop(db::create_book_file(&empty).unwrap());
+    let err = open_book_at(&empty).err().unwrap();
+    assert!(err.contains("has no book in it"), "{err}");
+    let conn = db::open_book_file(&empty).unwrap();
+    assert!(book_info(&empty, &conn)
+        .unwrap_err()
+        .contains("has no book"));
+    assert!(open_book_at(&dir.path().join("missing.arnorabook")).is_err());
+}
+
+#[test]
+fn details_are_trimmed_and_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = create_book(&word_fixture(), &dir.path().join("b.arnorabook"), None).unwrap();
+    let mut book = db::get_book(&open.conn).unwrap().unwrap();
+
+    book.title = "  Salt Roads  ".into();
+    book.language = " ".into();
+    let saved = update_details(&open, book.clone()).unwrap();
+    assert_eq!(saved.title, "Salt Roads");
+    assert_eq!(saved.language, "en");
+
+    book.title = "   ".into();
+    assert!(update_details(&open, book.clone()).is_err());
+
+    book.title = "Other".into();
+    book.id = uuid::Uuid::new_v4();
+    assert_eq!(
+        update_details(&open, book).unwrap_err(),
+        "That isn't the open book."
+    );
+}
+
+#[test]
+fn preview_reports_what_an_import_would_create() {
+    let preview = tauri::async_runtime::block_on(preview_manuscript_import(
+        word_fixture().to_string_lossy().to_string(),
+        None,
+    ))
+    .unwrap();
+    assert_eq!(preview.book_title, "The Lantern Keeper");
+    assert_eq!(preview.chapter_count, 3);
+    assert!(tauri::async_runtime::block_on(preview_manuscript_import(
+        "/no/such.docx".into(),
+        None
+    ))
+    .is_err());
+}
+
+/// Make a book file from the Word fixture and write its print PDF and EPUB,
+/// for a visual check: `ARNORA_SAMPLE_DIR=dir cargo test --lib
+/// book::tests::write_book_file_samples -- --ignored`.
+#[test]
+#[ignore]
+fn write_book_file_samples() {
+    use crate::commands::publish::{create_edition_in, epub, print_pdf};
+    use crate::db::publish::EditionKind;
+
+    let dir = PathBuf::from(std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR"));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("the-lantern-keeper.arnorabook");
+    let _ = std::fs::remove_file(&path);
+    let open = create_book(&word_fixture(), &path, None).unwrap();
+    let id = open.book_id;
+
+    let mut print =
+        create_edition_in(&open.conn, &id, "Paperback", EditionKind::Paperback).unwrap();
+    print.trim_size = Some("6x9".into());
+    crate::db::publish::update_edition(&open.conn, &print).unwrap();
+    let inputs = print_pdf::gather_inputs(&open.conn, &print.id, 2026).unwrap();
+    // The fixture is shorter than KDP's 24-page minimum, which preflight
+    // blocks on export, so lay it out and write the PDF directly.
+    let layout = print_pdf::lay_out_inputs(&inputs).unwrap();
+    let bytes = print_pdf::export_pdf(&layout, print_pdf::now_datetime()).unwrap();
+    std::fs::write(dir.join("the-lantern-keeper-paperback-6x9.pdf"), bytes).unwrap();
+
+    let ebook = create_edition_in(&open.conn, &id, "Ebook", EditionKind::Epub).unwrap();
+    let inputs = epub::gather_inputs(&open.conn, &ebook.id, 2026).unwrap();
+    let extras = epub::Extras {
+        cover: None,
+        ornament_png: None,
+    };
+    let pkg = epub::build_package(&inputs, extras, "2026-12-10T12:00:00Z").unwrap();
+    epub::write_epub(&pkg, dir.join("the-lantern-keeper.epub").to_str().unwrap()).unwrap();
+}

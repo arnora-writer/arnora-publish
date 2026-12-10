@@ -1,0 +1,59 @@
+# KDP paperback interior rules.
+# Source: KDP Help, "Set Trim Size, Bleed, and Margins"
+# (https://kdp.amazon.com/en_US/help/topic/GVBQ3CMEQW3W2VL6), checked 2026-12-08.
+# These are minimums. Arnora Publish's default margins sit above them.
+
+name = "KDP paperback"
+min_pages = 24
+max_pages = 828
+# KDP Help, "Trim size" (G201834180): 24-828 pages on white paper and
+# 24-776 on cream for the standard trims.
+max_pages_cream = 776
+isbn_required = false
+top_min_in = 0.25
+bottom_min_in = 0.25
+outside_min_in = 0.25
+outside_min_bleed_in = 0.375
+blank_last_page = false
+
+[[gutter]]
+max_pages = 150
+inside_min_in = 0.375
+
+[[gutter]]
+max_pages = 300
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 500
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 700
+inside_min_in = 0.75
+
+[[gutter]]
+max_pages = 828
+inside_min_in = 0.875
+
+# Full-wrap cover. Source: KDP Help, "Create a Paperback Cover"
+# (https://kdp.amazon.com/en_US/help/topic/G201953020), checked 2026-12-08:
+# width = bleed + back + spine + front + bleed, height = bleed + trim + bleed,
+# spine = pages x 0.002252in (white) or 0.0025in (cream), spine text only on
+# books of more than 79 pages with 0.0625in clear each side, and text at least
+# 0.125in inside the trim. KDP gives no barcode size for paperbacks; the
+# barcode box below is the 2 x 1.2in area its cover template keeps clear.
+[cover]
+source = "KDP Help, Create a Paperback Cover (G201953020)"
+bleed_in = 0.125
+spine_per_page_white_in = 0.002252
+spine_per_page_cream_in = 0.0025
+spine_exact = true
+spine_text_min_pages = 80
+spine_text_clearance_in = 0.0625
+safe_in = 0.125
+barcode_width_in = 2.0
+barcode_height_in = 1.2
+barcode_from_bottom_in = 0.25
+barcode_from_spine_in = 0.25
+template_note = "Check against the template from KDP's cover calculator (kdp.amazon.com/cover-calculator) before you send final art."
