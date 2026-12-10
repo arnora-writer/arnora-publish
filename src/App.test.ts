@@ -1,27 +1,37 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/svelte";
 import { invoke } from "@tauri-apps/api/core";
+import { bookFixture } from "./test/fixtures";
+import { app } from "$lib/app.svelte";
 import App from "./App.svelte";
 
 const mockedInvoke = vi.mocked(invoke);
 
-describe("App start screen", () => {
+describe("App", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();
+    app.book = null;
+    app.started = false;
   });
 
-  it("names the app and shows the backend's version", async () => {
-    mockedInvoke.mockResolvedValue({ name: "Arnora Publish", version: "0.1.0" });
+  it("starts on the library with the backend's version", async () => {
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "app_info") return { name: "Arnora Publish", version: "0.1.0" };
+      if (cmd === "get_open_book") return null;
+      return [];
+    });
     render(App);
-    expect(screen.getByRole("heading", { name: "Arnora Publish" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Arnora Publish" })).toBeTruthy();
     expect(await screen.findByText("Version 0.1.0")).toBeTruthy();
   });
 
-  it("says so when the backend can't be reached", async () => {
-    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
-    mockedInvoke.mockRejectedValue("no backend");
+  it("goes straight to a book that is already open", async () => {
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_open_book") return bookFixture();
+      if (cmd === "app_info") return { name: "Arnora Publish", version: "0.1.0" };
+      return [];
+    });
     render(App);
-    expect(await screen.findByText("Couldn't reach the app backend.")).toBeTruthy();
-    quiet.mockRestore();
+    expect(await screen.findByRole("heading", { name: "The Lantern Ledger" })).toBeTruthy();
   });
 });

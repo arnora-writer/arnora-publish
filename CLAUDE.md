@@ -62,7 +62,15 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   profiles.
 - `src-tauri/src/kindling_derived/`: helpers ported from Kindling, so their origin is
   obvious.
-- `src/lib/`: frontend modules with co-located `*.test.ts`.
+- `src-tauri/src/library/`: the app library (`library.sqlite` in the app-data folder,
+  `application_id` "ARNL"): recent books now, the preset and pen-name library later.
+  The app runs without it if the folder can't be used.
+- `src/lib/`: frontend modules with co-located `*.test.ts`. `ui/` is the app's own UI kit
+  (Button, Field, Select, Checkbox, SegmentedControl, Dialog, Notice, Badge, StatGroup),
+  built only from the tokens in `src/app.css`; use it before writing a control by hand.
+  `api/` wraps the Tauri commands with typed calls, `app.svelte.ts` holds the open book
+  and the recent list, and `screens/` holds the Library, import preview and book screens.
+  Test fixtures (fictional) are in `src/test/fixtures.ts`.
 - Book text reaches Typst only as JSON data, never as markup.
 
 ## The IPC boundary

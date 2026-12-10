@@ -4,6 +4,7 @@
 pub mod commands;
 pub mod db;
 pub mod kindling_derived;
+pub mod library;
 pub mod parsers;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,6 +24,20 @@ pub fn run() {
 
     builder
         .manage(commands::AppState::default())
+        .setup(|app| {
+            use tauri::Manager;
+            // The app library is a convenience (recent books); the app runs
+            // without it if the app-data folder can't be used.
+            if let Ok(dir) = app.path().app_data_dir() {
+                match library::open_library(&dir) {
+                    Ok(conn) => {
+                        let _ = app.state::<commands::AppState>().set_library(conn);
+                    }
+                    Err(e) => eprintln!("App library unavailable: {e}"),
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::book::close_book,
@@ -40,7 +55,9 @@ pub fn run() {
             commands::publish::export_epub,
             commands::publish::export_print_pdf,
             commands::publish::get_book_ir,
+            commands::book::forget_recent_book,
             commands::book::get_open_book,
+            commands::book::list_recent_books,
             commands::publish::get_print_flags,
             commands::publish::list_editions,
             commands::publish::list_matter_items,

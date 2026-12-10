@@ -11,6 +11,7 @@ use tauri::State;
 use super::state::{AppState, OpenBook};
 use crate::db::{self, BookMeta, Source};
 use crate::kindling_derived::html::count_words;
+use crate::library::{self, RecentBook};
 use crate::parsers::docx::{DocxOptions, DocxPreview, ParsedDocx};
 use crate::parsers::{self, source_hash};
 
@@ -143,6 +144,20 @@ pub fn update_details(open: &OpenBook, mut book: BookMeta) -> CmdResult<BookMeta
     db::update_book(&open.conn, &book).map_err(err)
 }
 
+/// Remember the book in the app library's recent list. A library failure
+/// never stops a book from opening.
+fn remember(state: &AppState, info: &BookInfo) {
+    let _ = state.with_library(|conn| {
+        library::record_opened(
+            conn,
+            Path::new(&info.path),
+            &info.book.title,
+            info.book.author.as_deref(),
+        )
+        .map_err(err)
+    });
+}
+
 // ============================================================================
 // Commands
 // ============================================================================
@@ -172,6 +187,7 @@ pub async fn create_book_from_manuscript(
     )?;
     let info = book_info(&open.path, &open.conn)?;
     state.set_book(open)?;
+    remember(&state, &info);
     Ok(info)
 }
 
@@ -180,6 +196,7 @@ pub async fn open_book(path: String, state: State<'_, AppState>) -> CmdResult<Bo
     let open = open_book_at(&PathBuf::from(path))?;
     let info = book_info(&open.path, &open.conn)?;
     state.set_book(open)?;
+    remember(&state, &info);
     Ok(info)
 }
 
@@ -202,7 +219,28 @@ pub async fn update_book_details(
     book: BookMeta,
     state: State<'_, AppState>,
 ) -> CmdResult<BookMeta> {
-    state.with_book(|open| update_details(open, book))
+    let (saved, path) =
+        state.with_book(|open| Ok((update_details(open, book)?, open.path.clone())))?;
+    let _ = state.with_library(|conn| {
+        library::record_opened(conn, &path, &saved.title, saved.author.as_deref()).map_err(err)
+    });
+    Ok(saved)
+}
+
+/// Recent books, newest first. Empty when the app library is unavailable.
+#[tauri::command]
+pub async fn list_recent_books(state: State<'_, AppState>) -> CmdResult<Vec<RecentBook>> {
+    Ok(state
+        .with_library(|conn| library::list_recent(conn).map_err(err))?
+        .unwrap_or_default())
+}
+
+/// Take a book off the recent list; the file is left alone.
+#[tauri::command]
+pub async fn forget_recent_book(path: String, state: State<'_, AppState>) -> CmdResult<()> {
+    state
+        .with_library(|conn| library::forget(conn, &path).map_err(err))
+        .map(|_| ())
 }
 
 #[cfg(test)]
