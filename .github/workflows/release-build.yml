@@ -1,0 +1,128 @@
+name: Release Build
+
+# Builds unsigned-by-Apple installers for every platform and checks that the macOS
+# app carries a complete ad-hoc signature, so a "damaged" build can't slip out.
+# Nothing is published: bundles are uploaded as workflow artifacts for testing.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "src-tauri/Cargo.toml"
+      - "src-tauri/Cargo.lock"
+      - "src-tauri/tauri.conf.json"
+      - "src-tauri/build.rs"
+      - "src-tauri/capabilities/**"
+      - "src-tauri/icons/**"
+      - "src-tauri/*.plist"
+      - "scripts/**"
+      - ".github/workflows/release-build.yml"
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+
+    name: Bundle (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            args: ""
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            args: ""
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install system dependencies (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - run: npm ci
+
+      - name: Build bundles
+        timeout-minutes: 60
+        shell: bash
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Fix and check AppImage bundle (Linux)
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get install -y squashfs-tools
+          for f in src-tauri/target/release/bundle/appimage/*.AppImage; do
+            scripts/repack-appimage.sh "$f"
+            scripts/check-appimage-perms.sh "$f"
+            scripts/check-appimage-wayland.sh "$f"
+          done
+
+      - name: List bundles
+        shell: bash
+        run: find src-tauri/target -maxdepth 6 -path '*/release/bundle/*' -type f | sort
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundles-${{ matrix.target }}
+          path: src-tauri/target/**/release/bundle/
+          retention-days: 7
+
+  # GitHub never assigns a macOS runner to this account's jobs (they sit queued, then
+  # cancel after 15 minutes with no logs), so this job runs only when the workflow is
+  # started by hand. Normally the Mac build is made locally: npm run build:macos
+  bundle-macos:
+    name: Bundle (universal-apple-darwin)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - run: npm ci
+
+      # Universal builds go through Tauri's own target, never a later lipo step, which
+      # would break the signature.
+      - name: Build bundles
+        timeout-minutes: 60
+        run: npx tauri build --target universal-apple-darwin
+
+      - name: Verify macOS ad-hoc signature
+        run: bash scripts/verify-macos-signature.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bundles-universal-apple-darwin
+          path: src-tauri/target/**/release/bundle/
+          retention-days: 7
