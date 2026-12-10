@@ -1,0 +1,97 @@
+# Arnora Publish: project context
+
+Arnora Publish is a **free, open-source, offline desktop app** that turns a finished
+manuscript (`.docx`, Markdown or Scrivener) into upload-ready files: print PDFs for KDP
+(paperback and hardcover), IngramSpark, Lulu, Barnes & Noble Press and Draft2Digital
+Print, and retail EPUB 3 tuned for Kindle, Apple Books, Kobo and Google Play Books.
+
+The full plan and its phases are in `PLAN.md`. Start a phase with "Implement Phase N
+from PLAN.md." It succeeds the Arnora Writer fork of Kindling (`arnora-writer/arnora`),
+which is the source to port code from; see `NOTICE.md`.
+
+## Product rules (do not break)
+
+- **No AI, no cloud, no accounts, no telemetry.** No network calls for any feature. The
+  Tauri capabilities grant no network access; keep it that way.
+- **Layout only.** The app never edits prose. Text fixes happen in the source file, then
+  the book is updated by re-importing it.
+- **No real brand names** for presets, and no real imprint names, pen names or book
+  titles anywhere in code, tests or fixtures. Built-in presets are Stargazer, Moonfish
+  and Bitterling (ids fixed). Fixtures use fictional names (e.g. Mara Quill, The Lantern
+  Ledger, Northlight Books).
+- **MIT licence.** Keep Josh Smith's copyright line in `LICENSE`. List anything ported
+  from Kindling or Arnora Writer in `NOTICE.md`.
+- **Identity.** `productName` is `Arnora Publish`, `identifier` is
+  `com.arnorapublish.app`, the crate is `arnora_publish`. Versions start at 0.1.0.
+- **No updater** unless it points at this repo's releases with this project's own key.
+- **Never use Kindling's artwork or Press design system.** The UI uses this app's own
+  tokens (`src/app.css`) and, from Phase 3, its own small UI kit.
+
+## Tech stack
+
+Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite via
+`rusqlite` (from Phase 1); Typst for print PDFs, pinned with `=`; Vitest and `cargo test`.
+
+## Where code goes
+
+- `src-tauri/src/commands/`: Tauri commands. Every one must also be listed in
+  `generate_handler!` in `src-tauri/src/lib.rs`, or it fails only at runtime.
+- `src-tauri/resources/platforms/*.toml`: print platform rules as data, each with a
+  source URL and a "checked" date. `src-tauri/resources/stores/*.toml`: ebook store
+  profiles.
+- `src-tauri/src/kindling_derived/`: helpers ported from Kindling, so their origin is
+  obvious.
+- `src/lib/`: frontend modules with co-located `*.test.ts`.
+- Book text reaches Typst only as JSON data, never as markup.
+
+## The IPC boundary
+
+Nothing checks Rust and TypeScript against each other at build time.
+
+1. The function has `#[tauri::command]` and is registered in `generate_handler!`.
+2. The frontend `invoke("name", { args })` matches the command and argument names.
+   Rust `snake_case` arguments arrive as `camelCase` in JS; a mismatch shows up as a
+   missing argument, not an error.
+3. A Rust `Err` is a rejected promise. **Every `invoke` needs error handling.**
+4. Plugin calls need a permission in `src-tauri/capabilities/default.json`.
+
+`npm run dev` runs Vite without the Rust backend; check IPC work with `npm run tauri dev`.
+
+## Commands
+
+```bash
+npm run tauri dev | npm run tauri build
+npm test                 # vitest
+npm test -- --coverage   # with the coverage gate
+npm run check            # svelte-check
+npm run lint | npm run format | npm run format:check
+cd src-tauri && cargo test --all-features
+cd src-tauri && cargo clippy --all-targets --all-features -- -D warnings
+cd src-tauri && cargo fmt --all
+npm run check:all        # what CI checks
+npm run verify:macos-signature   # after a macOS build
+```
+
+## Conventions
+
+- **Commits:** Conventional Commits, checked by commitlint (hook and CI). Types: `feat`,
+  `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+  Scope names a product area (`print`, `epub`, `import`, `preflight`, `ui`, `db`), never
+  a phase or ticket id. Only `feat` and `fix` reach release notes, so tooling work is
+  `chore`, `ci` or `build`.
+- **Format with the tools** (`npm run format`, `cargo fmt`), never by hand.
+- **Tests are required** for new behaviour. Coverage gate on `src/lib/**/*.ts`:
+  statements and lines ≥95%, functions ≥95%, branches ≥80%.
+- **Dependencies:** don't add or bump them without saying why in the PR.
+- **Pull requests** go to `arnora-writer/arnora-publish` `main`, one branch per PR. Never
+  open PRs against Kindling or the old Arnora Writer fork.
+
+## Releases and macOS signing
+
+- `bundle.macOS.signingIdentity` is `"-"` (ad-hoc), so every macOS build signs the whole
+  `.app` the same way. Without it, Apple Silicon reports downloaded builds as "damaged".
+- Never modify the `.app` after `tauri build`. Build universal binaries with
+  `--target universal-apple-darwin`, never with a later `lipo` step.
+- `scripts/verify-macos-signature.sh` runs in the Release Build workflow and must pass
+  before a macOS build is shared.
+- No tag or GitHub release without the owner's go-ahead.

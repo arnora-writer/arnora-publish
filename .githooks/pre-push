@@ -1,0 +1,17 @@
+#!/bin/sh
+# Arnora Publish pre-push hook: the same checks CI runs, so a push never fails there first.
+# Set SKIP_PREPUSH to skip in an emergency.
+if [ -n "$SKIP_PREPUSH" ]; then
+  echo "pre-push: skipped (SKIP_PREPUSH set)"
+  exit 0
+fi
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+set -e
+echo "[1/6] Prettier";      npm run format:check
+echo "[2/6] ESLint";        npm run lint
+echo "[3/6] svelte-check";  npm run check
+echo "[4/6] cargo fmt";     (cd src-tauri && cargo fmt --all -- --check)
+echo "[5/6] clippy";        (cd src-tauri && cargo clippy --all-targets -- -D warnings)
+echo "[6/6] Vitest";        npm test
+echo "All pre-push checks passed."

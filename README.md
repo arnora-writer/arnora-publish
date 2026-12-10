@@ -1,1 +1,50 @@
-# arnora-publish
+# Arnora Publish
+
+Arnora Publish turns a finished manuscript into files ready to upload: print PDFs for
+KDP, IngramSpark, Lulu, Barnes & Noble Press and Draft2Digital, and retail EPUBs tuned
+for Kindle, Apple Books, Kobo and Google Play Books.
+
+It does layout only. It never edits your prose: fix the text in Word, Google Docs,
+Scrivener or Markdown, then update the book in Arnora Publish.
+
+- **Offline.** No accounts, no cloud, no telemetry. Your books stay on your computer.
+- **No AI.** Nothing is generated or rewritten.
+- **Free and open source** under the MIT licence.
+
+> **Status:** early development. This first build is the empty app shell; the plan and
+> its phases are in [PLAN.md](PLAN.md).
+
+## Installing on macOS
+
+Builds are ad-hoc signed but not notarised by Apple, so the first launch shows a warning
+that macOS can't verify the developer:
+
+1. Open the `.dmg` and drag **Arnora Publish** to Applications.
+2. Open it once. When macOS refuses, open **System Settings > Privacy & Security**,
+   scroll down and choose **Open Anyway** next to Arnora Publish.
+
+If macOS instead says the app **is damaged**, that build's signature is broken; please
+report it. As a last resort you can clear the download flag in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Arnora Publish.app"
+```
+
+## Developing
+
+Requirements: Node 22, Rust (stable), and on Linux the WebKitGTK 4.1 development
+packages (`libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf`).
+
+```bash
+npm install            # also enables the git hooks in .githooks/
+npm run tauri dev      # run the app
+npm run tauri build    # build installers for this platform
+npm test               # frontend tests
+npm run test:rust      # Rust tests
+npm run check:all      # types, formatting and lint, as CI runs them
+npm run verify:macos-signature   # after a macOS build: fail if the signature is broken
+```
+
+## Licence
+
+MIT. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
