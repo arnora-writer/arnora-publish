@@ -16,6 +16,7 @@
     PenNameProfile,
     PreflightIssue,
     Preset,
+    PrintKind,
     PrintPreview,
     PrintReport,
   } from "./types";
@@ -454,7 +455,7 @@
             <DesignSection {edition} {presets} onChange={change} />
           {:else if activeSection.id === "page" && edition.kind !== "epub"}
             <PageSection
-              edition={edition as Edition & { kind: "paperback" | "hardcover" | "ingram" }}
+              edition={edition as Edition & { kind: PrintKind }}
               preview={facts}
               onChange={change}
             />

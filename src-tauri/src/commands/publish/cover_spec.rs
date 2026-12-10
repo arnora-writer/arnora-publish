@@ -78,7 +78,7 @@ pub fn compute(
 ) -> CoverSpec {
     let c = &platform.cover;
     let (tw, th) = trim_in;
-    let spine = r3(page_count as f32 * platform.spine_per_page_in(paper) + c.spine_extra_in);
+    let spine = r3(platform.spine_width_in(page_count, paper));
     let bleed = c.bleed_in;
     let hinge = c.hinge_in;
     let full_w = r3(2.0 * bleed + 2.0 * tw + 2.0 * hinge + spine);
@@ -105,7 +105,7 @@ pub fn compute(
     };
     CoverSpec {
         platform: platform.name.clone(),
-        case_laminate: hinge > 0.0,
+        case_laminate: platform.case_laminate(),
         title: title.to_string(),
         author: author.to_string(),
         isbn: isbn
@@ -215,7 +215,7 @@ pub fn to_markdown(spec: &CoverSpec, open_errors: usize) -> String {
         &format!(
             "| Binding | {} |",
             if spec.case_laminate {
-                "case laminate hardcover"
+                "hardcover (printed case)"
             } else {
                 "paperback"
             }
@@ -252,7 +252,7 @@ pub fn to_markdown(spec: &CoverSpec, open_errors: usize) -> String {
             inches(spec.bleed_in)
         ),
     );
-    if spec.case_laminate {
+    if spec.hinge_in > 0.0 {
         line(
             &mut md,
             &format!(
@@ -266,7 +266,7 @@ pub fn to_markdown(spec: &CoverSpec, open_errors: usize) -> String {
         &format!(
             "| Safe area | keep text and logos {} inside the trim{} |",
             inches(spec.safe_in),
-            if spec.case_laminate {
+            if spec.hinge_in > 0.0 {
                 " and hinges"
             } else {
                 ""

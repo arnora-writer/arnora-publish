@@ -7,7 +7,16 @@
  * time, so change both sides together.
  */
 
-export type EditionKind = "paperback" | "hardcover" | "ingram" | "epub";
+export type PrintKind =
+  | "paperback"
+  | "hardcover"
+  | "ingram"
+  | "lulu_paperback"
+  | "lulu_hardcover"
+  | "bn_paperback"
+  | "bn_hardcover"
+  | "d2d_paperback";
+export type EditionKind = PrintKind | "epub";
 export type Paper = "white" | "cream";
 export type FrontMatterFolios = "roman" | "unnumbered";
 

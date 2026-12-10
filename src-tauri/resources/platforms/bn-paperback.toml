@@ -1,0 +1,47 @@
+# Barnes & Noble Press paperback interior rules.
+# Sources: B&N Press Help, "Trim Sizes and Paper Stock"
+# (https://help-press.barnesandnoble.com/hc/en-us/articles/5358034341275) and
+# "Cover/Interior Not Accepted" (articles/5359031189787), and the B&N Press
+# Formatting Guide
+# (http://www2.nookassets.com/npassets-spb/pod/resources/BN-Press-Formatting-Guide-v1.pdf),
+# checked 2026-12-10: 18 to 800 pages on every trim, outside margins of 0.5in
+# and inside margins of 0.75in. B&N gives these as its recommended margins and
+# publishes no gutter table, so 0.75in is the floor here at every length.
+# B&N lists many paperback trims, so any trim is accepted; its upload check has
+# the final word.
+
+name = "B&N Press paperback"
+min_pages = 18
+max_pages = 800
+isbn_required = false
+top_min_in = 0.5
+bottom_min_in = 0.5
+outside_min_in = 0.5
+outside_min_bleed_in = 0.5
+blank_last_page = false
+default_comfort_in = 0.0
+
+[[gutter]]
+max_pages = 800
+inside_min_in = 0.75
+
+# Paperback cover. The Formatting Guide gives the front and back each as the
+# trim plus 0.125in on the outside edge and 0.125in top and bottom (6.125 x
+# 9.25in for 6 x 9), with the barcode at the bottom right of the back. B&N
+# publishes no spine formula (its tool builds the spine, or you upload front
+# and back separately), so the spine here is an estimate from typical paper
+# bulk. Spine text needs at least 48 pages.
+[cover]
+source = "B&N Press Formatting Guide"
+bleed_in = 0.125
+spine_per_page_white_in = 0.002252
+spine_per_page_cream_in = 0.0025
+spine_exact = false
+spine_text_min_pages = 48
+spine_text_clearance_in = 0.0625
+safe_in = 0.25
+barcode_width_in = 2.0
+barcode_height_in = 1.2
+barcode_from_bottom_in = 0.25
+barcode_from_spine_in = 0.25
+template_note = "B&N Press builds the spine for you, or takes the front and back covers as separate files (each 0.125in larger than the trim on the outside, top and bottom edges). Use B&N's cover template tool for a full wrap."

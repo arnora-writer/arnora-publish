@@ -464,12 +464,7 @@ fn matter_kinds_default_to_the_right_placement() {
 
 #[test]
 fn text_enums_round_trip_and_reject_unknown_text() {
-    for kind in [
-        EditionKind::Paperback,
-        EditionKind::Hardcover,
-        EditionKind::Ingram,
-        EditionKind::Epub,
-    ] {
+    for kind in EditionKind::ALL {
         assert_eq!(EditionKind::parse(kind.as_str()), Some(kind));
         let json = serde_json::to_string(&kind).unwrap();
         assert_eq!(json, format!("\"{}\"", kind.as_str()));

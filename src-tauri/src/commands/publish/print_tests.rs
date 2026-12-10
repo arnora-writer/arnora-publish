@@ -740,6 +740,26 @@ fn write_samples() {
         EditionKind::Ingram,
         true,
     ));
+    for (name, kind) in [
+        (
+            "stargazer-lulu-paperback-6x9.pdf",
+            EditionKind::LuluPaperback,
+        ),
+        (
+            "stargazer-lulu-hardcover-6x9.pdf",
+            EditionKind::LuluHardcover,
+        ),
+        ("moonfish-bn-paperback-6x9.pdf", EditionKind::BnPaperback),
+        ("moonfish-bn-hardcover-6x9.pdf", EditionKind::BnHardcover),
+        ("bitterling-d2d-print-6x9.pdf", EditionKind::D2dPaperback),
+    ] {
+        let preset = match name.split('-').next() {
+            Some("stargazer") => crate::db::publish::STARGAZER_PRESET_ID,
+            Some("moonfish") => crate::db::publish::MOONFISH_PRESET_ID,
+            _ => crate::db::publish::BITTERLING_PRESET_ID,
+        };
+        runs.push((name.to_string(), preset, kind, false));
+    }
     runs.push((
         "bitterling-kdp-paperback-6x9-bleed.pdf".to_string(),
         crate::db::publish::BITTERLING_PRESET_ID,
@@ -789,6 +809,15 @@ fn codes(inputs: &PrintInputs) -> Vec<&'static str> {
         .into_iter()
         .map(|i| i.code)
         .collect()
+}
+
+#[test]
+fn black_and_white_platforms_pass_a_black_text_book() {
+    // D2D Print prints grey only; the sample's design has no colour in it.
+    let inputs = sample(EditionKind::D2dPaperback, |_| {});
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let issues = preflight_for(&layout, &inputs).unwrap();
+    assert!(!issues.iter().any(|i| i.code == "colour"), "{issues:?}");
 }
 
 #[test]

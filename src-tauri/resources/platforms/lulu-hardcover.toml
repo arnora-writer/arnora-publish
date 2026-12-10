@@ -1,0 +1,93 @@
+# Lulu casewrap hardcover interior rules.
+# Sources: Lulu Book Creation Guide
+# (https://assets.lulu.com/media/guides/en/lulu-book-creation-guide.pdf) and
+# Lulu Help, "Creating Your Hardcover Casewrap Cover"
+# (https://help.lulu.com/en/support/solutions/articles/64000308572), checked
+# 2026-12-10. The interior follows the same 0.5in safety margin and gutter
+# table as Lulu's paperbacks. Hardcovers need at least 24 pages, and the
+# casewrap spine table runs to 800.
+
+name = "Lulu hardcover"
+min_pages = 24
+max_pages = 800
+isbn_required = false
+trims = ["5.5x8.5", "5.83x8.27", "6x9", "6.14x9.21", "6.63x10.25", "7x10", "7.5x7.5", "8.27x11.69", "8.5x8.5", "8.5x11"]
+top_min_in = 0.5
+bottom_min_in = 0.5
+outside_min_in = 0.5
+outside_min_bleed_in = 0.5
+blank_last_page = false
+default_comfort_in = 0.0
+
+[[gutter]]
+max_pages = 60
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 150
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 400
+inside_min_in = 1.0
+
+[[gutter]]
+max_pages = 600
+inside_min_in = 1.125
+
+[[gutter]]
+max_pages = 800
+inside_min_in = 1.25
+
+# Casewrap cover. Lulu prints the cover 0.75in larger than the trim on the
+# top, bottom and outside edges so it wraps the boards; the hinge folds about
+# 0.25in from the spine on the board itself, so it adds no width. The spine
+# comes from Lulu's casewrap table (below) by page count. Keep spine text
+# 0.125in clear each side. No barcode size is given; the box is the common
+# 2 x 1.2in, kept clear of the 0.75in wrap.
+[cover]
+source = "Lulu Book Creation Guide and Lulu Help, Creating Your Hardcover Casewrap Cover"
+case_laminate = true
+bleed_in = 0.75
+spine_per_page_white_in = 0.0
+spine_per_page_cream_in = 0.0
+spine_exact = true
+spine_text_min_pages = 81
+spine_text_clearance_in = 0.125
+safe_in = 0.5
+barcode_width_in = 2.0
+barcode_height_in = 1.2
+barcode_from_bottom_in = 0.5
+barcode_from_spine_in = 0.5
+template_note = "Lulu's casewrap spine is set by its own table. After you upload the interior, download Lulu's custom cover template and check your art against it."
+
+# Lulu's casewrap spine widths: up to `max_pages` pages, the spine is `width_in`.
+spine_table = [
+  { max_pages = 84, width_in = 0.25 },
+  { max_pages = 140, width_in = 0.5 },
+  { max_pages = 168, width_in = 0.625 },
+  { max_pages = 194, width_in = 0.688 },
+  { max_pages = 222, width_in = 0.75 },
+  { max_pages = 250, width_in = 0.813 },
+  { max_pages = 278, width_in = 0.875 },
+  { max_pages = 306, width_in = 0.938 },
+  { max_pages = 334, width_in = 1.0 },
+  { max_pages = 360, width_in = 1.063 },
+  { max_pages = 388, width_in = 1.125 },
+  { max_pages = 416, width_in = 1.188 },
+  { max_pages = 444, width_in = 1.25 },
+  { max_pages = 472, width_in = 1.313 },
+  { max_pages = 500, width_in = 1.375 },
+  { max_pages = 528, width_in = 1.438 },
+  { max_pages = 556, width_in = 1.5 },
+  { max_pages = 582, width_in = 1.563 },
+  { max_pages = 610, width_in = 1.625 },
+  { max_pages = 638, width_in = 1.688 },
+  { max_pages = 666, width_in = 1.75 },
+  { max_pages = 694, width_in = 1.813 },
+  { max_pages = 722, width_in = 1.875 },
+  { max_pages = 750, width_in = 1.938 },
+  { max_pages = 778, width_in = 2.0 },
+  { max_pages = 799, width_in = 2.063 },
+  { max_pages = 800, width_in = 2.125 },
+]

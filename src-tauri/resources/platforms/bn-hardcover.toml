@@ -1,0 +1,47 @@
+# Barnes & Noble Press printed-case hardcover interior rules.
+# Sources: as bn-paperback.toml, checked 2026-12-10. The B&N Press Formatting
+# Guide lists these printed-case trims. Dust-jacket hardcovers are not offered
+# here yet.
+
+name = "B&N Press hardcover"
+min_pages = 18
+max_pages = 800
+isbn_required = false
+trims = [
+  "5x8", "5.5x8.5", "5.83x8.27", "6x9", "6.14x9.21", "7x10", "7.5x9.25",
+  "8x8", "8x10", "8.5x8.5", "8.5x11",
+]
+top_min_in = 0.5
+bottom_min_in = 0.5
+outside_min_in = 0.5
+outside_min_bleed_in = 0.5
+blank_last_page = false
+default_comfort_in = 0.0
+
+[[gutter]]
+max_pages = 800
+inside_min_in = 0.75
+
+# Printed-case cover. The Formatting Guide gives the front and back of a 6 x 9
+# printed case as 6.943 x 10.5in each: 0.75in of wrap at the top and bottom
+# and, across, the wrap plus a hinge. The numbers below (0.75in wrap, 0.193in
+# hinge) reproduce that size, but they are worked back from one example, so the
+# whole sheet is an estimate. Keep text 0.63in inside the trim (the guide's
+# trim zone) and away from the 0.5in hinge zone.
+[cover]
+source = "B&N Press Formatting Guide (printed case)"
+case_laminate = true
+bleed_in = 0.75
+hinge_in = 0.193
+spine_per_page_white_in = 0.002252
+spine_per_page_cream_in = 0.0025
+spine_extra_in = 0.189
+spine_exact = false
+spine_text_min_pages = 48
+spine_text_clearance_in = 0.0625
+safe_in = 0.63
+barcode_width_in = 2.0
+barcode_height_in = 1.2
+barcode_from_bottom_in = 0.76
+barcode_from_spine_in = 0.5
+template_note = "These printed-case numbers are estimates. Use B&N Press's cover template tool for your trim and page count before you send final art."

@@ -25,7 +25,7 @@
 
 // Spine (and hinges on a case laminate).
 #rect-of(c.spine, fill: luma(235), stroke: none)
-#if c.caseLaminate {
+#if c.hingeIn > 0 {
   rect-of((x: c.back.x + c.back.width, y: c.back.y, width: c.hingeIn, height: c.back.height), fill: luma(245), stroke: (paint: luma(160), dash: "dotted", thickness: 0.5pt))
   rect-of((x: c.front.x - c.hingeIn, y: c.front.y, width: c.hingeIn, height: c.front.height), fill: luma(245), stroke: (paint: luma(160), dash: "dotted", thickness: 0.5pt))
 }
@@ -60,11 +60,11 @@
   if c.author != "" { "by " + c.author },
 ).filter(l => l != none))
 #label(c.back, "BACK COVER", (
-  c.platform + (if c.caseLaminate { " case laminate" } else { " paperback" }) + ", " + str(c.trimWidthIn) + " × " + str(c.trimHeightIn) + " in trim",
+  c.platform + (if c.caseLaminate { " hardcover" } else { " paperback" }) + ", " + str(c.trimWidthIn) + " × " + str(c.trimHeightIn) + " in trim",
   str(c.pageCount) + " pages, " + c.paper + " paper",
   "Spine " + fmt(c.spineWidthIn) + (if c.spineExact { "" } else { " (estimate: check the platform template)" }),
   "Full cover " + fmt(c.fullWidthIn) + " × " + fmt(c.fullHeightIn) + ", " + str(c.fullWidthPx) + " × " + str(c.fullHeightPx) + " px at 300 DPI",
-  (if c.caseLaminate { "Wrap " } else { "Bleed " }) + fmt(c.bleedIn) + (if c.caseLaminate { ", hinge " + fmt(c.hingeIn) } else { "" }) + ", safe area " + fmt(c.safeIn),
+  (if c.caseLaminate { "Wrap " } else { "Bleed " }) + fmt(c.bleedIn) + (if c.hingeIn > 0 { ", hinge " + fmt(c.hingeIn) } else { "" }) + ", safe area " + fmt(c.safeIn),
   if c.spineTextAllowed { "Spine text OK, keep " + fmt(c.spineTextClearanceIn) + " clear each side" } else { "Too few pages for spine text: leave the spine blank" },
   if c.isbn != none { "ISBN " + c.isbn },
   if data.open_errors > 0 { text(fill: guide, weight: "bold")[Not final: the interior has #data.open_errors preflight error(s) to fix.] },

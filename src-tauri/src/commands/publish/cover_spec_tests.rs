@@ -64,7 +64,36 @@ fn hardcovers_add_wrap_and_hinges_and_say_the_spine_is_an_estimate() {
     assert!(md.contains("spine width is an estimate"));
     assert!(md.contains("| Hinge |"));
     assert!(md.contains("| ISBN | 978-1-23456-789-7 |"));
-    assert!(md.contains("case laminate hardcover"));
+    assert!(md.contains("hardcover (printed case)"));
+}
+
+#[test]
+fn lulu_casewrap_wraps_without_a_hinge_and_uses_the_spine_table() {
+    let lulu = platform_for(EditionKind::LuluHardcover).unwrap();
+    let spec = compute(lulu, (6.0, 9.0), 300, Paper::Cream, "T", "A", None);
+    assert!(spec.case_laminate && spec.spine_exact);
+    assert_eq!(spec.spine_width_in, 0.938);
+    // 0.75 + 6 + spine + 6 + 0.75, and 9 + 1.5 tall.
+    assert_eq!(spec.full_width_in, 14.438);
+    assert_eq!(spec.full_height_in, 10.5);
+    let md = to_markdown(&spec, 0);
+    assert!(md.contains("| Wrap |") && !md.contains("| Hinge |"), "{md}");
+    assert!(!md.contains("estimate"));
+
+    let paperback = platform_for(EditionKind::LuluPaperback).unwrap();
+    let spec = compute(paperback, (6.0, 9.0), 80, Paper::White, "T", "A", None);
+    assert!(!spec.spine_text_allowed);
+    assert_eq!(spec.spine_width_in, r3(80.0 / 444.0 + 0.06));
+}
+
+#[test]
+fn bn_printed_case_matches_the_formatting_guide() {
+    let bn = platform_for(EditionKind::BnHardcover).unwrap();
+    let spec = compute(bn, (6.0, 9.0), 200, Paper::White, "T", "A", None);
+    // The guide's 6 x 9 printed-case front: 6.943 x 10.5in.
+    assert_eq!(r3(spec.full_width_in - spec.front.x + spec.hinge_in), 6.943);
+    assert_eq!(spec.full_height_in, 10.5);
+    assert!(!spec.spine_exact);
 }
 
 #[test]

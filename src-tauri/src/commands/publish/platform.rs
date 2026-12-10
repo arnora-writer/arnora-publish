@@ -13,6 +13,14 @@ pub struct GutterBand {
     pub inside_min_in: f32,
 }
 
+/// One row of a platform's spine table: books up to `max_pages` pages get a
+/// spine `width_in` wide.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct SpineBand {
+    pub max_pages: u32,
+    pub width_in: f32,
+}
+
 /// What a cover designer needs from the platform: how the full wrap is
 /// built around the trim, how wide the spine is, and where the barcode goes.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -22,6 +30,9 @@ pub struct CoverRules {
     /// Paperback bleed, or a case-laminate hardcover's wrap, on the top,
     /// bottom and outside edges of the full cover.
     pub bleed_in: f32,
+    /// A hardcover whose printed cover wraps the boards. Implied by a hinge.
+    #[serde(default)]
+    pub case_laminate: bool,
     /// Case laminate only: the hinge between the spine and each board.
     #[serde(default)]
     pub hinge_in: f32,
@@ -47,6 +58,10 @@ pub struct CoverRules {
     pub barcode_from_spine_in: f32,
     /// Where to get the platform's own template to check against.
     pub template_note: String,
+    /// Spine widths by page count, when the platform publishes a table
+    /// instead of a per-page figure. Used in place of the per-page width.
+    #[serde(default)]
+    pub spine_table: Vec<SpineBand>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -70,7 +85,18 @@ pub struct Platform {
     pub outside_min_bleed_in: f32,
     /// The printer wants the last page blank (IngramSpark).
     pub blank_last_page: bool,
+    /// Black-and-white interiors only: colour images print as grey.
+    #[serde(default)]
+    pub bw_only: bool,
+    /// Room the default inside margin adds above the gutter minimum. Lulu and
+    /// B&N publish recommended totals, so they add none.
+    #[serde(default = "default_comfort")]
+    pub default_comfort_in: f32,
     pub gutter: Vec<GutterBand>,
+}
+
+fn default_comfort() -> f32 {
+    COMFORT_IN
 }
 
 /// Room added above each platform minimum for the default margins, so a
@@ -95,6 +121,22 @@ impl Platform {
                 "{}: gutter bands must be in page order",
                 platform.name
             ));
+        }
+        if platform
+            .cover
+            .spine_table
+            .windows(2)
+            .any(|w| w[0].max_pages >= w[1].max_pages || w[0].width_in > w[1].width_in)
+        {
+            return Err(format!(
+                "{}: spine table rows must be in page order",
+                platform.name
+            ));
+        }
+        for trim in &platform.trims {
+            if super::parse_trim_size(trim).is_none() {
+                return Err(format!("{}: bad trim size {trim:?}", platform.name));
+            }
         }
         Ok(platform)
     }
@@ -125,7 +167,7 @@ impl Platform {
         MarginsIn {
             top: DEFAULT_TOP_IN.max(self.top_min_in),
             bottom: DEFAULT_BOTTOM_IN.max(self.bottom_min_in),
-            inside: self.min_gutter_in(pages) + COMFORT_IN,
+            inside: self.min_gutter_in(pages) + self.default_comfort_in,
             outside: DEFAULT_OUTSIDE_IN.max(self.min_outside_in(bleed)),
         }
     }
@@ -199,6 +241,26 @@ impl Platform {
             Paper::Cream => self.cover.spine_per_page_cream_in,
         }
     }
+
+    /// Spine width for a book of `pages` pages, from the platform's table
+    /// when it has one (the last row covers longer books), else per page.
+    pub fn spine_width_in(&self, pages: usize, paper: Paper) -> f32 {
+        let c = &self.cover;
+        match c
+            .spine_table
+            .iter()
+            .find(|b| pages <= b.max_pages as usize)
+            .or(c.spine_table.last())
+        {
+            Some(band) => band.width_in,
+            None => pages as f32 * self.spine_per_page_in(paper) + c.spine_extra_in,
+        }
+    }
+
+    /// Whether the cover wraps hardcover boards.
+    pub fn case_laminate(&self) -> bool {
+        self.cover.case_laminate || self.cover.hinge_in > 0.0
+    }
 }
 
 pub fn paper_name(paper: Paper) -> &'static str {
@@ -211,6 +273,11 @@ pub fn paper_name(paper: Paper) -> &'static str {
 const KDP_PAPERBACK: &str = include_str!("../../../resources/platforms/kdp-paperback.toml");
 const KDP_HARDCOVER: &str = include_str!("../../../resources/platforms/kdp-hardcover.toml");
 const INGRAM: &str = include_str!("../../../resources/platforms/ingram.toml");
+const LULU_PAPERBACK: &str = include_str!("../../../resources/platforms/lulu-paperback.toml");
+const LULU_HARDCOVER: &str = include_str!("../../../resources/platforms/lulu-hardcover.toml");
+const BN_PAPERBACK: &str = include_str!("../../../resources/platforms/bn-paperback.toml");
+const BN_HARDCOVER: &str = include_str!("../../../resources/platforms/bn-hardcover.toml");
+const D2D_PAPERBACK: &str = include_str!("../../../resources/platforms/d2d-paperback.toml");
 
 fn parsed(cell: &'static OnceLock<Platform>, text: &str) -> &'static Platform {
     // The files ship inside the binary and are parsed in tests, so a parse
@@ -223,10 +290,20 @@ pub fn platform_for(kind: EditionKind) -> Option<&'static Platform> {
     static PAPERBACK: OnceLock<Platform> = OnceLock::new();
     static HARDCOVER: OnceLock<Platform> = OnceLock::new();
     static INGRAM_CELL: OnceLock<Platform> = OnceLock::new();
+    static LULU_PB: OnceLock<Platform> = OnceLock::new();
+    static LULU_HC: OnceLock<Platform> = OnceLock::new();
+    static BN_PB: OnceLock<Platform> = OnceLock::new();
+    static BN_HC: OnceLock<Platform> = OnceLock::new();
+    static D2D_PB: OnceLock<Platform> = OnceLock::new();
     match kind {
         EditionKind::Paperback => Some(parsed(&PAPERBACK, KDP_PAPERBACK)),
         EditionKind::Hardcover => Some(parsed(&HARDCOVER, KDP_HARDCOVER)),
         EditionKind::Ingram => Some(parsed(&INGRAM_CELL, INGRAM)),
+        EditionKind::LuluPaperback => Some(parsed(&LULU_PB, LULU_PAPERBACK)),
+        EditionKind::LuluHardcover => Some(parsed(&LULU_HC, LULU_HARDCOVER)),
+        EditionKind::BnPaperback => Some(parsed(&BN_PB, BN_PAPERBACK)),
+        EditionKind::BnHardcover => Some(parsed(&BN_HC, BN_HARDCOVER)),
+        EditionKind::D2dPaperback => Some(parsed(&D2D_PB, D2D_PAPERBACK)),
         EditionKind::Epub => None,
     }
 }
@@ -237,14 +314,17 @@ mod tests {
 
     #[test]
     fn bundled_platform_files_parse() {
-        for kind in [
-            EditionKind::Paperback,
-            EditionKind::Hardcover,
-            EditionKind::Ingram,
-        ] {
+        for kind in EditionKind::ALL.into_iter().filter(|k| k.is_print()) {
             let p = platform_for(kind).unwrap();
             assert!(!p.gutter.is_empty());
             assert!(p.min_pages < p.max_pages);
+            // Every platform takes the default 6 x 9 trim, and its own
+            // default margins pass its own checks.
+            assert!(p.accepts_trim((6.0, 9.0)), "{}", p.name);
+            for pages in [p.min_pages as usize, 200, p.max_pages as usize] {
+                let m = p.default_margins(pages, false);
+                assert!(p.margin_warnings(&m, pages, false).is_empty(), "{}", p.name);
+            }
         }
         assert!(platform_for(EditionKind::Epub).is_none());
         let ingram = platform_for(EditionKind::Ingram).unwrap();
@@ -260,6 +340,71 @@ mod tests {
         assert!(!hardcover.accepts_trim((5.0, 8.0)));
         assert_eq!(hardcover.cover.hinge_in, 0.4);
         assert_eq!(hardcover.max_pages_for(Paper::Cream), 550);
+    }
+
+    #[test]
+    fn lulu_follows_its_gutter_table_and_spine_rules() {
+        let p = platform_for(EditionKind::LuluPaperback).unwrap();
+        for (pages, gutter) in [
+            (40, 0.5),
+            (61, 0.625),
+            (151, 1.0),
+            (401, 1.125),
+            (700, 1.25),
+        ] {
+            assert_eq!(p.min_gutter_in(pages), gutter, "{pages} pages");
+        }
+        // Lulu's totals already include room, so the default is the table.
+        assert_eq!(p.default_margins(300, false).inside, 1.0);
+        assert_eq!(p.min_pages, 32);
+        assert!(p.cover.spine_exact && !p.case_laminate());
+        // pages / 444 + 0.06in, on any paper.
+        let spine = p.spine_width_in(444, Paper::Cream);
+        assert!((spine - 1.06).abs() < 0.001, "{spine}");
+
+        let hc = platform_for(EditionKind::LuluHardcover).unwrap();
+        assert!(hc.case_laminate() && hc.cover.hinge_in == 0.0);
+        assert_eq!(hc.min_pages, 24);
+        for (pages, width) in [
+            (24, 0.25),
+            (84, 0.25),
+            (85, 0.5),
+            (300, 0.938),
+            (800, 2.125),
+        ] {
+            assert_eq!(
+                hc.spine_width_in(pages, Paper::White),
+                width,
+                "{pages} pages"
+            );
+        }
+        // Past the table, the last row holds.
+        assert_eq!(hc.spine_width_in(2000, Paper::White), 2.125);
+    }
+
+    #[test]
+    fn bn_and_d2d_carry_their_own_limits() {
+        let pb = platform_for(EditionKind::BnPaperback).unwrap();
+        assert_eq!((pb.min_pages, pb.max_pages), (18, 800));
+        assert_eq!(pb.min_gutter_in(700), 0.75);
+        assert!(pb.accepts_trim((4.37, 7.0)));
+        assert_eq!(pb.cover.spine_text_min_pages, 48);
+        let hc = platform_for(EditionKind::BnHardcover).unwrap();
+        assert!(hc.case_laminate() && !hc.cover.spine_exact);
+        assert!(hc.accepts_trim((8.0, 10.0)) && !hc.accepts_trim((4.0, 6.0)));
+
+        let d2d = platform_for(EditionKind::D2dPaperback).unwrap();
+        assert!(d2d.bw_only && !d2d.isbn_required);
+        assert_eq!((d2d.min_pages, d2d.max_pages), (32, 1050));
+        assert!(d2d.accepts_trim((5.25, 8.0)) && !d2d.accepts_trim((6.14, 9.21)));
+        assert_eq!(d2d.min_gutter_in(1000), 0.875);
+        for kind in [
+            EditionKind::Paperback,
+            EditionKind::Ingram,
+            EditionKind::LuluPaperback,
+        ] {
+            assert!(!platform_for(kind).unwrap().bw_only);
+        }
     }
 
     #[test]
@@ -326,5 +471,12 @@ mod tests {
         assert!(Platform::parse(&unordered)
             .unwrap_err()
             .contains("page order"));
+        let band = "[[gutter]]\nmax_pages = 9\ninside_min_in = 0.5\n";
+        let bad_trim = format!("{}trims = [\"6 by 9\"]\n{band}{cover}", head);
+        assert!(Platform::parse(&bad_trim).unwrap_err().contains("bad trim"));
+        let spine = format!(
+            "{head}{band}{cover}spine_table = [{{ max_pages = 9, width_in = 0.5 }}, {{ max_pages = 5, width_in = 0.6 }}]\n"
+        );
+        assert!(Platform::parse(&spine).unwrap_err().contains("spine table"));
     }
 }
