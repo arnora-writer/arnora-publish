@@ -23,6 +23,16 @@ for tool in node npm cargo rustup xcrun; do
   fi
 done
 
+# A Homebrew `rust` install puts its own, often older, cargo ahead of rustup's.
+cargo_path=$(command -v cargo)
+if [[ "$cargo_path" != "$HOME/.cargo/bin/cargo" ]]; then
+  echo "build-macos: cargo comes from $cargo_path, not rustup." >&2
+  echo "  If that's Homebrew's Rust, remove it: brew uninstall rust" >&2
+  echo "  then open a new Terminal window (or run: source \"\$HOME/.cargo/env\")." >&2
+  exit 1
+fi
+rustup toolchain install stable --profile minimal >/dev/null
+
 args=(--target universal-apple-darwin)
 if [[ "${1:-}" == "--native" ]]; then
   args=()

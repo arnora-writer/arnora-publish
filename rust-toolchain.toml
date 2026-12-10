@@ -1,0 +1,4 @@
+# Use current stable Rust. rustup reads this, so an older default toolchain on a
+# developer's machine is updated automatically. (Cargo.lock v4 needs Cargo 1.78+.)
+[toolchain]
+channel = "stable"
