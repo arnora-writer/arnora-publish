@@ -1,0 +1,90 @@
+# Arnora Publish user guide
+
+Arnora Publish lays out a finished manuscript. It never changes your words: you fix
+text in your writing app, then update the book here. Everything happens on your
+computer, with no account and no internet connection.
+
+## 1. Make a book
+
+1. Open Arnora Publish and choose **New book from a manuscript…**.
+2. Pick your manuscript: a Word file (`.docx`, including a Google Docs download), a
+   Markdown file (`.md`) or a Scrivener 3 project (`.scriv`).
+3. Check the preview. It shows the chapters and parts it found, and anything it left
+   out (for Scrivener, documents not ticked "Include in Compile").
+4. Choose where to save the book. A book is one `.arnorabook` file that holds the
+   manuscript, its editions and their settings. Keep it next to your manuscript.
+
+Your recent books appear on the start screen. **Open a book…** opens any other.
+
+**Tips for the manuscript**
+
+- In Word, use heading styles for chapter (and part) titles; the preview lets you
+  choose what each heading level is. A scene break is a line such as `***`, `#` or
+  `⁂`, or, if you turn it on in the preview, one or more empty lines.
+- In Scrivener, the binder's folders become chapters and the documents inside them
+  become scenes. A folder of folders becomes a part.
+
+## 2. Add editions
+
+An edition is one file you upload. Choose **Add edition** and pick the platform:
+
+| Edition                                  | What you get                                          |
+| ---------------------------------------- | ----------------------------------------------------- |
+| KDP paperback, KDP hardcover             | Print PDF for Amazon KDP                              |
+| IngramSpark                              | Print PDF (paperback or hardcover)                    |
+| Lulu paperback, Lulu hardcover           | Print PDF for Lulu (casewrap hardcover)               |
+| B&N Press paperback, B&N Press hardcover | Print PDF for Barnes & Noble Press (printed case)     |
+| D2D Print                                | Print PDF for Draft2Digital Print (black and white)   |
+| EPUB                                     | Retail EPUB 3, tuned for every store or for one store |
+
+Each edition has its own trim size, paper, ISBN and settings, and they all share the
+same manuscript.
+
+## 3. Set up each edition
+
+The sections on the left:
+
+- **Book setup**: title, subtitle, series, ISBN and the pen-name profile. A pen-name
+  profile fills the author line, the copyright page, the "Also by" list and the author
+  bio. For an EPUB, also the cover image, store description and subjects, and **Tuned
+  for** (every store, Kindle, Apple Books, Kobo or Google Play Books).
+- **Matter**: the pages before and after the story (title page, copyright, dedication,
+  contents, acknowledgements, about the author and more). Add, remove and reorder them.
+  Type their text plainly: a blank line between paragraphs, `*italic*` and `**bold**`.
+- **Design**: the preset (Stargazer, Moonfish or Bitterling) and any changes to it:
+  fonts, chapter openings, drop caps, scene-break ornament.
+- **Page**: trim size, paper, margins and text flow. The defaults already meet the
+  platform's minimums; preflight tells you if a change goes below them.
+
+The preview on the right shows the pages as they will print, or the ebook as a reader
+shows it.
+
+## 4. Check, then export
+
+**Preflight** lists anything a platform would reject (errors) or that you should look
+at (warnings): page counts out of range, margins below the minimum, a heading alone at
+the bottom of a page, a missing font, a cover the store won't take. Errors block the
+export; warnings don't.
+
+- **Export print PDF** writes the interior PDF.
+- **Export cover spec** writes the full cover size, spine width and barcode position, as
+  a Markdown sheet and a full-size PDF template to place your art on. Where a platform
+  doesn't publish its spine formula, the sheet says the spine is an estimate: check it
+  against the platform's own cover template.
+- **Export EPUB** writes the ebook and, if [EPUBCheck](https://www.w3.org/publishing/epubcheck/)
+  is installed, checks it the same way the stores do.
+
+Always order a printed proof before you publish a print edition.
+
+## 5. Fix text and update the book
+
+Arnora Publish doesn't edit prose. When you change the manuscript:
+
+1. Save your changes in Word, Google Docs (download it again as `.docx`), Scrivener or
+   your Markdown file.
+2. In Arnora Publish choose **Update manuscript…**. It shows what changed: new, removed,
+   renamed and edited chapters.
+3. Choose **Update the book**. Editions, matter and design stay as they are, and
+   renamed or moved chapters keep their settings.
+
+If you moved the manuscript, **Find the manuscript…** points the book at its new place.
