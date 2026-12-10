@@ -34,8 +34,23 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
 
 ## Where code goes
 
-- `src-tauri/src/commands/`: Tauri commands. Every one must also be listed in
-  `generate_handler!` in `src-tauri/src/lib.rs`, or it fails only at runtime.
+- `src-tauri/src/db/`: the `.arnorabook` book file, one SQLite database per book.
+  `db/mod.rs` opens and creates files (`application_id` stamp, `user_version` schema
+  version; bump `SCHEMA_VERSION` and add a migration when a table changes), `db/book.rs`
+  holds the manuscript (book, source, chapters, scenes, assets), and `db/publish/` the
+  editions, matter, presets, pen names and print flags. Presets and pen names live in
+  each book file for now. Rollback journal, never WAL, so a book stays one file.
+- `src-tauri/src/commands/`: Tauri commands. `book.rs` makes, opens and closes book
+  files (the open book lives in `state.rs`); `publish/` is the engine (Book IR,
+  `print_layout.rs` + Typst PDF, `epub.rs`, `preflight.rs`, `cover_spec.rs`,
+  `platform.rs`). Every command must also be listed in `generate_handler!` in
+  `src-tauri/src/lib.rs`, or it fails only at runtime.
+- `src-tauri/src/parsers/docx/`: the `.docx` and Markdown manuscript reader. It returns
+  a `ParsedDocx` (book, chapters, scenes, mapping preview); `commands/book.rs` writes it.
+  Fixtures: `src-tauri/tests/fixtures/`.
+- Sample outputs for a visual check: `ARNORA_SAMPLE_DIR=dir cargo test --lib
+  write_samples -- --ignored` (preset PDFs) and `... write_book_file_samples -- --ignored`
+  (a book file, PDF and EPUB from the Word fixture).
 - `src-tauri/resources/platforms/*.toml`: print platform rules as data, each with a
   source URL and a "checked" date. `src-tauri/resources/stores/*.toml`: ebook store
   profiles.

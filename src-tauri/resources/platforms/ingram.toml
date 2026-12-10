@@ -1,0 +1,57 @@
+# IngramSpark interior rules.
+# Source: IngramSpark Help, "Interior File Creation"
+# (https://help.ingramspark.com/hc/en-us/articles/35306907207821-Interior-File-Creation),
+# checked 2026-12-08: keep text and art at least 0.5in from the trim on every
+# side, and end on a blank page. IngramSpark publishes no gutter table, so the
+# gutter follows KDP's table with a 0.5in floor.
+# Page limits vary by trim and binding; these are the widest. IngramSpark's
+# own upload check has the final word on a given trim.
+
+name = "IngramSpark"
+min_pages = 18
+max_pages = 1200
+top_min_in = 0.5
+bottom_min_in = 0.5
+outside_min_in = 0.5
+outside_min_bleed_in = 0.5
+blank_last_page = true
+# IngramSpark distributes under the publisher's own ISBN, so every edition
+# needs one.
+isbn_required = true
+
+[[gutter]]
+max_pages = 300
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 500
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 700
+inside_min_in = 0.75
+
+[[gutter]]
+max_pages = 1200
+inside_min_in = 0.875
+
+# Paperback full-wrap cover. Sources: IngramSpark's File Creation Guide and
+# its help centre, checked 2026-12-08: 0.125in bleed on all four sides, text
+# 0.25in inside the trim and spine folds, and a barcode area at least 1.75 x
+# 1in on the back cover. IngramSpark publishes no per-page spine figure (its
+# cover template sets the spine), so the spine here is an estimate from
+# typical paper bulk: about 512 pages per inch on white, 444 on cream.
+[cover]
+source = "IngramSpark File Creation Guide and cover template generator"
+bleed_in = 0.125
+spine_per_page_white_in = 0.001953
+spine_per_page_cream_in = 0.002252
+spine_exact = false
+spine_text_min_pages = 80
+spine_text_clearance_in = 0.0625
+safe_in = 0.25
+barcode_width_in = 1.75
+barcode_height_in = 1.0
+barcode_from_bottom_in = 0.25
+barcode_from_spine_in = 0.25
+template_note = "Generate IngramSpark's cover template for your ISBN, trim, paper and page count, and use its spine width for final art."

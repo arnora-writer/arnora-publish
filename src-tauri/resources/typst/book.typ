@@ -1,0 +1,350 @@
+// Arnora Publish print template.
+//
+// Reads every bit of book text and every setting from `book.json`, which the
+// Rust side builds from the Book IR (`commands/publish/print_layout.rs`).
+// Book text never appears in Typst markup, so nothing in it is ever read as
+// Typst syntax: no escaping is needed and none can be forgotten.
+//
+// Sections carry start/end markers (`<sec>`), which the header and footer
+// read to hide running heads on openers and display pages, and to leave
+// blank pages blank.
+
+#let data = json("book.json")
+#let s = data.settings
+
+// Preflight markers. Rust reads their pages and positions after layout to
+// spot a heading cut off from its text, a blank scene break at a page break
+// and a chapter whose last page holds only a line or two. They draw nothing.
+#let mk(info) = [#metadata(info) <pf>]
+#let pt(x) = x * 1pt
+#let inch(x) = x * 1in
+
+#let body-size = pt(s.body_size_pt)
+#let line-pitch = pt(s.leading_pt)
+// Each line box is exactly 1em tall (see `top-edge` below), so the gap
+// between line boxes is the pitch minus the font size.
+#let gap = line-pitch - body-size
+#let indent = 1.25em
+
+#set document(title: data.title, author: data.author)
+#set text(
+  font: s.body_font,
+  size: body-size,
+  lang: s.lang,
+  hyphenate: s.hyphenate,
+  fallback: false,
+  number-type: "old-style",
+  top-edge: 0.8em,
+  bottom-edge: -0.2em,
+  costs: (runt: if s.strict_widows { 300% } else { 100% }),
+)
+#set par(justify: s.justify, leading: gap, spacing: gap, first-line-indent: 0pt)
+
+// ---------------------------------------------------------------------------
+// Inline text
+// ---------------------------------------------------------------------------
+
+#let run(r) = {
+  if r.at("br", default: false) { return linebreak() }
+  let c = [#r.text]
+  if r.at("sc", default: false) { c = smallcaps(c) }
+  if r.at("i", default: false) { c = emph(c) }
+  if r.at("b", default: false) { c = strong(c) }
+  if r.at("u", default: false) { c = underline(c) }
+  if r.at("s", default: false) { c = strike(c) }
+  c
+}
+#let runs(rs) = rs.map(run).join()
+
+// ---------------------------------------------------------------------------
+// Drop cap: the initial spans `lines` lines; the words beside it are set in
+// a narrower measure, found by measuring, and the rest of the paragraph
+// continues at full width.
+// ---------------------------------------------------------------------------
+
+#let dropcap(letter, words, lines: 3, lead: false) = layout(size => {
+  let pieces = words.map(w => runs(w))
+  let probe = measure(text(font: s.heading_font, size: 10pt, top-edge: "cap-height", bottom-edge: "baseline", letter))
+  let body-cap = measure(text(top-edge: "cap-height", bottom-edge: "baseline", "H")).height
+  let target = (lines - 1) * line-pitch + body-cap
+  let cap-size = 10pt * (target / probe.height)
+  let initial = text(font: s.heading_font, size: cap-size, top-edge: "cap-height", bottom-edge: "baseline", letter)
+  let width = measure(initial).width + 0.12em
+  let side = size.width - width
+  let fits(k) = {
+    let h = measure(block(width: side, par(pieces.slice(0, k).join([ ])))).height
+    h <= lines * line-pitch - gap + 0.1pt
+  }
+  // Largest k with the first k words fitting in `lines` lines.
+  let lo = 0
+  let hi = pieces.len()
+  while lo < hi {
+    let mid = calc.div-euclid(lo + hi + 1, 2)
+    if fits(mid) { lo = mid } else { hi = mid - 1 }
+  }
+  let k = lo
+  let first = pieces.slice(0, k).join([ ])
+  let rest = pieces.slice(k)
+  let all-fit = rest.len() == 0
+  block(
+    width: 100%,
+    height: if all-fit { lines * line-pitch - gap } else { auto },
+    spacing: gap,
+    {
+      place(top + left, dy: 0.8em - body-cap, { if lead { mk((k: "text")) }; initial })
+      pad(left: width, par(if all-fit { first } else { first + linebreak(justify: s.justify) }))
+    },
+  )
+  if not all-fit { par(rest.join([ ])) }
+})
+
+// ---------------------------------------------------------------------------
+// Blocks
+// ---------------------------------------------------------------------------
+
+#let glyph-line(glyph, marker: none) = block(
+  width: 100%,
+  sticky: true,
+  above: gap + line-pitch / 2,
+  below: gap + line-pitch / 2,
+  { marker; align(center, text(font: s.heading_font, size: 1.3em, glyph)) },
+)
+
+#let block-of(b, lead: false) = {
+  if b.t == "p" {
+    let amount = if b.at("indent", default: false) { indent } else { 0pt }
+    let align-to = b.at("align", default: "start")
+    let body = if b.at("drop", default: none) != none {
+      dropcap(b.drop, b.words, lead: lead)
+    } else {
+      par(first-line-indent: (amount: amount, all: true), { if lead { mk((k: "text")) }; runs(b.runs) })
+    }
+    if align-to == "center" { align(center, body) } else { body }
+  } else if b.t == "h" {
+    block(sticky: true, above: line-pitch, below: line-pitch - gap, width: 100%, align(
+      center,
+      text(font: s.heading_font, weight: "semibold", { mk((k: "head")); runs(b.runs) }),
+    ))
+  } else if b.t == "break" {
+    let marker = mk((k: "break", ornament: b.ornament))
+    if b.ornament { glyph-line(s.scene_break_glyph, marker: marker) } else {
+      block(sticky: true, height: body-size, above: gap, below: gap, width: 100%, marker)
+    }
+  } else if b.t == "quote" {
+    pad(x: indent, b.blocks.map(block-of).join())
+  } else if b.t == "list" {
+    let items = b.items.map(item => item.map(block-of).join())
+    if b.ordered { enum(..items) } else { list(..items) }
+  }
+}
+
+// The first paragraph after a heading carries a marker, so preflight can
+// tell when the two land on different pages. `lead` marks the first block.
+#let blocks(bs, lead: false) = {
+  let prev = if lead { "h" } else { none }
+  for b in bs {
+    block-of(b, lead: prev == "h")
+    prev = b.t
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Running heads and folios
+// ---------------------------------------------------------------------------
+
+// The section covering `page`, and whether `page` is its first page.
+#let section-at(page) = {
+  let marks = query(<sec>)
+  let found = none
+  let i = 0
+  while i + 1 < marks.len() {
+    let a = marks.at(i)
+    let b = marks.at(i + 1)
+    if a.location().page() <= page and b.location().page() >= page {
+      found = (info: a.value, opener: a.location().page() == page)
+    }
+    i += 2
+  }
+  found
+}
+
+#let head-style(body) = {
+  set text(size: 0.85em)
+  if s.small_caps_running_heads { smallcaps(all: true, text(tracking: 0.06em, body)) } else { emph(body) }
+}
+
+#let header = context {
+  let p = here().page()
+  let sec = section-at(p)
+  if sec == none or sec.opener or not sec.info.heads or s.running_heads == "none" { return }
+  let verso = calc.even(p)
+  let body = if s.running_heads == "author_title" {
+    if verso { data.author } else { data.title }
+  } else {
+    if verso { data.title } else { sec.info.title }
+  }
+  align(center, head-style(body))
+}
+
+#let footer = context {
+  let p = here().page()
+  let sec = section-at(p)
+  if sec == none or not sec.info.folio { return }
+  set text(size: 0.85em)
+  align(center, counter(page).display(sec.info.folios))
+}
+
+#let mark-start(info) = [#metadata(info) <sec>]
+#let mark-end = [#metadata(none) <sec>]
+
+// ---------------------------------------------------------------------------
+// Page
+// ---------------------------------------------------------------------------
+
+#let m = s.margins_in
+// Bleed sits outside the trim, on the top, bottom and outside edges; Typst
+// writes the matching TrimBox into the PDF.
+#let bleed = if s.bleed { 0.125in } else { 0in }
+#set page(
+  width: inch(s.trim_width_in),
+  height: inch(s.trim_height_in),
+  margin: (inside: inch(m.inside), outside: inch(m.outside), top: inch(m.top), bottom: inch(m.bottom)),
+  bleed: (inside: 0in, outside: bleed, y: bleed),
+  binding: left,
+  header: header,
+  footer: footer,
+  header-ascent: 40%,
+  footer-descent: 40%,
+)
+
+// ---------------------------------------------------------------------------
+// Sections
+// ---------------------------------------------------------------------------
+
+#let start-page(rule) = {
+  if rule == "recto" { pagebreak(weak: true, to: "odd") } else if rule == "verso" {
+    pagebreak(weak: true, to: "even")
+  } else { pagebreak(weak: true) }
+}
+
+#let chapter-heading(c) = {
+  let number = if s.chapter_number_style == "word" {
+    smallcaps(all: true, text(tracking: 0.08em, c.number_text))
+  } else if s.chapter_number_style == "numeral" {
+    text(font: s.heading_font, size: 2.6em, c.number_text)
+  } else if s.chapter_number_style == "ornament" {
+    text(font: s.heading_font, size: 1.4em, s.scene_break_glyph)
+  }
+  let title = if c.show_title { text(font: s.heading_font, size: 1.9em, weight: "semibold", runs(c.title_runs)) }
+  let al = if s.heading_align == "left" { left } else { center }
+  set par(justify: false, leading: 0.4em)
+  mk((k: "head", chapter: c.title))
+  block(width: 100%, below: 2 * line-pitch, align(al, {
+    if number != none { block(below: 0.9em, number) }
+    if title != none { block(title) }
+  }))
+}
+
+#let chapter(c) = {
+  start-page(if c.recto { "recto" } else { "next" })
+  mark-start((kind: "chapter", title: c.title, heads: true, folio: true, folios: "1"))
+  if c.at("reset_folio", default: false) { counter(page).update(1) }
+  [#metadata(c.title) <toc>]
+  v(inch(s.chapter_sink_in))
+  chapter-heading(c)
+  blocks(c.blocks, lead: true)
+  mk((k: "end", chapter: c.title))
+  mark-end
+}
+
+#let part(p) = {
+  start-page("recto")
+  mark-start((kind: "part", title: p.title, heads: false, folio: false, folios: "1"))
+  if p.at("reset_folio", default: false) { counter(page).update(1) }
+  v(1fr)
+  align(center, text(font: s.heading_font, size: 2.2em, weight: "semibold", p.title))
+  v(2fr)
+  mark-end
+}
+
+#let contents(m) = context {
+  let entries = query(<toc>)
+  set par(justify: false)
+  for e in entries {
+    let n = counter(page).at(e.location()).first()
+    block(spacing: gap + line-pitch / 3, grid(
+      columns: (1fr, auto),
+      column-gutter: 1em,
+      e.value, numbering("1", n),
+    ))
+  }
+}
+
+#let matter(m) = {
+  start-page(m.start)
+  mark-start((kind: "matter", title: m.at("title", default: ""), heads: m.heads, folio: m.folio, folios: m.folios))
+  if m.at("reset_folio", default: false) { counter(page).update(1) }
+  let display = m.layout
+  if display == "title" {
+    set par(justify: false)
+    v(1fr)
+    align(center, {
+      text(font: s.heading_font, size: 2.6em, weight: "semibold", data.title)
+      if m.at("subtitle", default: none) != none {
+        v(0.6em)
+        text(font: s.heading_font, size: 1.3em, style: "italic", m.subtitle)
+      }
+      v(2.5em)
+      text(size: 1.3em, smallcaps(all: true, text(tracking: 0.08em, data.author)))
+    })
+    v(2fr)
+    if m.at("imprint", default: none) != none { align(center, text(size: 0.9em, m.imprint)) }
+  } else if display == "half_title" {
+    v(1fr)
+    align(center, text(font: s.heading_font, size: 1.8em, data.title))
+    v(2fr)
+  } else if display == "centered" {
+    set par(justify: false)
+    v(1fr)
+    align(center, blocks(m.blocks))
+    v(2fr)
+  } else if display == "copyright" {
+    set par(justify: false)
+    set text(size: 0.82em)
+    v(1fr)
+    blocks(m.blocks)
+  } else {
+    v(inch(s.chapter_sink_in) / 2)
+    if m.at("heading", default: none) != none {
+      block(width: 100%, below: 2 * line-pitch, align(
+        if s.heading_align == "left" { left } else { center },
+        text(font: s.heading_font, size: 1.6em, weight: "semibold", m.heading),
+      ))
+    }
+    if display == "contents" { contents(m) } else if display == "list" {
+      set par(justify: false)
+      align(center, {
+        set par(spacing: line-pitch / 2)
+        blocks(m.blocks)
+      })
+    } else { blocks(m.blocks) }
+  }
+  mark-end
+}
+
+#for sec in data.sections {
+  if sec.kind == "chapter" { chapter(sec) } else if sec.kind == "part" { part(sec) } else { matter(sec) }
+}
+
+// Pad to an even page count, and to a blank last page when the platform asks.
+// The marker stays on the last page of text; asking for the context's own
+// page instead would move it onto the padding and never settle.
+#metadata(none) <book-end>
+#context {
+  let p = locate(<book-end>).page()
+  let extra = if s.blank_last_page { if calc.even(p) { 2 } else { 1 } } else if calc.odd(p) { 1 } else { 0 }
+  for _ in range(extra) {
+    pagebreak()
+  }
+  if extra > 0 { box() }
+}

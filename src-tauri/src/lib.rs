@@ -2,6 +2,9 @@
 //! Offline only: no network calls, accounts, telemetry or AI.
 
 pub mod commands;
+pub mod db;
+pub mod kindling_derived;
+pub mod parsers;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -19,7 +22,44 @@ pub fn run() {
     }));
 
     builder
-        .invoke_handler(tauri::generate_handler![commands::app_info])
+        .manage(commands::AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info,
+            commands::book::close_book,
+            commands::book::create_book_from_manuscript,
+            commands::publish::create_edition,
+            commands::publish::create_matter_item,
+            commands::publish::create_pen_name_profile,
+            commands::publish::delete_edition,
+            commands::publish::delete_matter_item,
+            commands::publish::delete_pen_name_profile,
+            commands::publish::delete_preset,
+            commands::publish::duplicate_preset,
+            commands::publish::epubcheck_status,
+            commands::publish::export_cover_spec,
+            commands::publish::export_epub,
+            commands::publish::export_print_pdf,
+            commands::publish::get_book_ir,
+            commands::book::get_open_book,
+            commands::publish::get_print_flags,
+            commands::publish::list_editions,
+            commands::publish::list_matter_items,
+            commands::publish::list_pen_name_profiles,
+            commands::publish::list_presets,
+            commands::book::open_book,
+            commands::publish::preview_epub_edition,
+            commands::book::preview_manuscript_import,
+            commands::publish::preview_print_edition,
+            commands::publish::render_print_preview,
+            commands::publish::reorder_editions,
+            commands::publish::reorder_matter_items,
+            commands::publish::set_print_flags,
+            commands::book::update_book_details,
+            commands::publish::update_edition,
+            commands::publish::update_matter_item,
+            commands::publish::update_pen_name_profile,
+            commands::publish::update_preset,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Arnora Publish");
 }

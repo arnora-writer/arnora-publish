@@ -1,0 +1,58 @@
+# KDP hardcover interior rules. KDP publishes one margin table for print books;
+# hardcovers take 75 to 550 pages.
+# Source: KDP Help, "Set Trim Size, Bleed, and Margins"
+# (https://kdp.amazon.com/en_US/help/topic/GVBQ3CMEQW3W2VL6), checked 2026-12-08.
+# These are minimums. Arnora Publish's default margins sit above them.
+
+name = "KDP hardcover"
+min_pages = 75
+max_pages = 550
+isbn_required = false
+# KDP Help, "Trim size" (G201834180): case laminate hardcovers come in these
+# trims only, 75-550 pages on white or cream.
+trims = ["5.5x8.5", "6x9", "6.14x9.21", "7x10", "8.25x11"]
+top_min_in = 0.25
+bottom_min_in = 0.25
+outside_min_in = 0.25
+outside_min_bleed_in = 0.375
+blank_last_page = false
+
+[[gutter]]
+max_pages = 150
+inside_min_in = 0.375
+
+[[gutter]]
+max_pages = 300
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 500
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 550
+inside_min_in = 0.75
+
+# Case-laminate cover. Source: KDP Help, "Create a Hardcover Cover"
+# (https://kdp.amazon.com/help/topic/GDTKFJPNQCBTMRV6), checked 2026-12-08:
+# art extends 0.51in past each board edge (the wrap), a 0.4in hinge sits
+# between the spine and each board, and the barcode is 2 x 1.2in, at least
+# 0.76in from the bottom and 0.25in from the hinge. KDP publishes no hardcover
+# spine formula, so the spine here is an estimate (paper bulk plus about
+# 0.19in for the boards) to plan with, not to send to print.
+[cover]
+source = "KDP Help, Create a Hardcover Cover (GDTKFJPNQCBTMRV6)"
+bleed_in = 0.51
+hinge_in = 0.4
+spine_per_page_white_in = 0.002252
+spine_per_page_cream_in = 0.0025
+spine_extra_in = 0.189
+spine_exact = false
+spine_text_min_pages = 80
+spine_text_clearance_in = 0.0625
+safe_in = 0.125
+barcode_width_in = 2.0
+barcode_height_in = 1.2
+barcode_from_bottom_in = 0.76
+barcode_from_spine_in = 0.25
+template_note = "KDP's hardcover spine depends on its own table. Download the template from KDP's cover calculator and use its spine width for final art."

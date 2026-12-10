@@ -1,6 +1,12 @@
 //! Tauri commands. Every command here must also be listed in `generate_handler!` in
 //! `lib.rs`, or it compiles and then fails only at runtime.
 
+pub mod book;
+pub mod publish;
+pub mod state;
+
+pub use state::AppState;
+
 use serde::Serialize;
 
 /// What the frontend's start screen shows. Mirrors `AppInfo` in `src/lib/appInfo.ts`.
