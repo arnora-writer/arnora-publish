@@ -129,9 +129,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=$(find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \))
+          # The installers' names have spaces ("Arnora Publish_0.1.0_x64_en-US.msi"),
+          # so collect them as an array, never by word splitting.
+          mapfile -d '' files < <(find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' \
+            -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) -print0)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No installers found in the build artifacts" >&2
+            exit 1
+          fi
+          printf 'Attaching %s\n' "${files[@]}"
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "Arnora Publish ${GITHUB_REF_NAME#v}" --notes-file notes.md $files
+            --title "Arnora Publish ${GITHUB_REF_NAME#v}" --notes-file notes.md "${files[@]}"
 
   # GitHub never assigns a macOS runner to this account's jobs (they sit queued, then
   # cancel after 15 minutes with no logs), so this job runs only when the workflow is
