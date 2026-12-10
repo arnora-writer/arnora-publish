@@ -2,16 +2,19 @@
   import { onDestroy, onMount } from "svelte";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { Button, Field, Notice } from "$lib/ui";
-  import { save } from "@tauri-apps/plugin-dialog";
+  import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
+  import { dirName } from "$lib/api/book";
   import type { AppState } from "$lib/app.svelte";
   import type { BookInfo } from "$lib/api/types";
   import UpdateManuscriptDialog from "./UpdateManuscriptDialog.svelte";
+  import ExportAllDialog from "./ExportAllDialog.svelte";
   import "./workspace.css";
   import type {
     CoverSpecReport,
     Edition,
     EditionKind,
     EpubReport,
+    ExportAllReport,
     MatterItem,
     PenNameProfile,
     PreflightIssue,
@@ -71,6 +74,8 @@
   let epubReport = $state<EpubReport | null>(null);
   let ebookPreflight = $state<PreflightIssue[]>([]);
   let coverReport = $state<CoverSpecReport | null>(null);
+  let allReport = $state<ExportAllReport | null>(null);
+  let showAll = $state(false);
   let confirmDelete = $state(false);
   let adding = $state(false);
 
@@ -270,6 +275,33 @@
     }
   }
 
+  /** Every edition into one folder: print PDFs with cover specs, and EPUBs. */
+  async function exportAll() {
+    saveEdition.flush();
+    message = null;
+    try {
+      const folder = await openDialog({
+        title: "Export every edition to a folder",
+        directory: true,
+        multiple: false,
+        defaultPath: dirName(info.path) || undefined,
+      });
+      if (typeof folder !== "string") return;
+      exporting = true;
+      allReport = await publishApi.exportAll(folder);
+      showAll = true;
+    } catch (error) {
+      fail(`Couldn't export the editions: ${error}`);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  function openSettings() {
+    saveEdition.flush();
+    app.openSettings();
+  }
+
   function reveal(path: string) {
     revealItemInDir(path).catch((error) => fail(`Couldn't show the file: ${error}`));
   }
@@ -333,11 +365,15 @@
           {/if}
         </div>
       {/if}
+      {#if editions.length}
+        <Button variant="secondary" disabled={exporting} onclick={exportAll}>Export all…</Button>
+      {/if}
       {#if info.source}
         <Button variant="secondary" disabled={exporting} onclick={() => (updating = true)}
           >Update manuscript…</Button
         >
       {/if}
+      <Button variant="ghost" disabled={exporting} onclick={openSettings}>Settings</Button>
       <Button variant="ghost" disabled={exporting} onclick={close}>Close book</Button>
     </div>
   </header>
@@ -574,6 +610,7 @@
 </div>
 
 <UpdateManuscriptDialog bind:open={updating} {info} onUpdated={manuscriptUpdated} />
+<ExportAllDialog bind:open={showAll} report={allReport} onReveal={reveal} />
 
 <style>
   .publish-workspace {

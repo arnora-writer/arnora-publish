@@ -4,8 +4,9 @@
  * every action catches its own errors and shows them in `error`.
  */
 import { open, save } from "@tauri-apps/plugin-dialog";
-import { BOOK_FILTERS, MANUSCRIPT_FILTERS, bookApi, suggestBookPath } from "./api/book";
-import type { BookInfo, ImportOptions, RecentBook } from "./api/types";
+import { BOOK_FILTERS, MANUSCRIPT_FILTERS, baseName, bookApi, suggestBookPath } from "./api/book";
+import { DEFAULT_SETTINGS, applyTheme, joinPath, settingsApi } from "./api/settings";
+import type { AppSettings, BookInfo, ImportOptions, RecentBook } from "./api/types";
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -19,6 +20,9 @@ class AppState {
   /** The manuscript waiting in the import preview, if any. */
   importPath = $state<string | null>(null);
   started = $state(false);
+  settings = $state<AppSettings>({ ...DEFAULT_SETTINGS });
+  /** Which full-screen view shows: the book (or Library) or Settings. */
+  screen = $state<"main" | "settings">("main");
 
   /** Load the open book (after a window reload) and the recent list. */
   async start() {
@@ -27,8 +31,36 @@ class AppState {
     } catch (e) {
       this.error = `Couldn't reach the app backend: ${message(e)}`;
     }
-    await this.refreshRecent();
+    await Promise.all([this.refreshRecent(), this.loadSettings()]);
     this.started = true;
+  }
+
+  async loadSettings() {
+    try {
+      this.settings = { ...DEFAULT_SETTINGS, ...(await settingsApi.get()) };
+    } catch (e) {
+      console.error("get_settings failed", e);
+      this.settings = { ...DEFAULT_SETTINGS };
+    }
+    applyTheme(this.settings.theme);
+  }
+
+  /** Save settings; throws with the backend's message so Settings can show it. */
+  async saveSettings(next: AppSettings) {
+    applyTheme(next.theme);
+    try {
+      this.settings = await settingsApi.update(next);
+    } finally {
+      applyTheme(this.settings.theme);
+    }
+  }
+
+  openSettings() {
+    this.screen = "settings";
+  }
+
+  closeSettings() {
+    this.screen = "main";
   }
 
   async refreshRecent() {
@@ -77,7 +109,9 @@ class AppState {
     if (!source) return false;
     const chosen = await save({
       title: "Save the book file",
-      defaultPath: suggestBookPath(source, title),
+      defaultPath: this.settings.defaultFolder
+        ? joinPath(this.settings.defaultFolder, baseName(suggestBookPath(source, title)))
+        : suggestBookPath(source, title),
       filters: BOOK_FILTERS,
     });
     if (!chosen) return false;

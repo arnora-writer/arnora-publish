@@ -33,6 +33,22 @@ if [[ "$cargo_path" != "$HOME/.cargo/bin/cargo" ]]; then
 fi
 rustup toolchain install stable --profile minimal >/dev/null
 
+# Say what is being built, so an old checkout can't pass for the latest app.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  branch=$(git rev-parse --abbrev-ref HEAD)
+  echo "build-macos: building $branch at $(git log -1 --format='%h %s')"
+  if git fetch --quiet origin main 2>/dev/null; then
+    behind=$(git rev-list --count HEAD..origin/main)
+    if [[ "$behind" != "0" ]]; then
+      echo "build-macos: warning: this checkout is $behind commit(s) behind origin/main." >&2
+      echo "  For the latest app run: git checkout main && git pull" >&2
+    fi
+  fi
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    echo "build-macos: note: there are uncommitted changes in this checkout." >&2
+  fi
+fi
+
 args=(--target universal-apple-darwin)
 if [[ "${1:-}" == "--native" ]]; then
   args=()

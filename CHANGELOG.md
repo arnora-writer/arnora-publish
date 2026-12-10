@@ -22,4 +22,10 @@ publishing tools.
   alone at a page foot, missing fonts and colour in black-and-white editions.
 - Three built-in designs (Stargazer, Moonfish, Bitterling), front and back matter, and
   pen-name profiles for the copyright page, "Also by" list and author bio.
+- Export all: every edition into one folder in one go, with a report of what was
+  written and what preflight held back.
+- Presets and pen-name profiles you make are kept for every book, and a one-time
+  import brings them over from Arnora Writer.
+- Settings: light, dark or system theme, a default folder for new books, and where
+  EPUBCheck is installed.
 - Fully offline: no accounts, no AI, no telemetry.

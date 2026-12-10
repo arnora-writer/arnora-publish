@@ -8,6 +8,7 @@
 pub mod cover_spec;
 pub mod epub;
 pub mod epubcheck;
+pub mod export_all;
 pub mod ir;
 pub mod platform;
 pub mod preflight;
@@ -16,12 +17,14 @@ pub mod print_layout;
 pub mod print_pdf;
 pub mod typst_world;
 
+use crate::commands::library;
 use crate::commands::AppState;
 use crate::db;
 use crate::db::publish::{
     self as pdb, Edition, EditionKind, MatterItem, MatterKind, PenNameProfile, Placement, Preset,
     PrintFlags,
 };
+use crate::library::shared::ItemKind;
 use rusqlite::Connection;
 use tauri::State;
 use uuid::Uuid;
@@ -309,18 +312,24 @@ pub async fn duplicate_preset(
     state: State<'_, AppState>,
 ) -> CmdResult<Preset> {
     let id = parse_id(&preset_id)?;
-    with_conn(&state, |conn| duplicate_preset_in(conn, &id, &name))
+    let preset = with_conn(&state, |conn| duplicate_preset_in(conn, &id, &name))?;
+    library::mirror_preset(&state, &preset);
+    Ok(preset)
 }
 
 #[tauri::command]
 pub async fn update_preset(preset: Preset, state: State<'_, AppState>) -> CmdResult<Preset> {
-    with_conn(&state, |conn| update_preset_in(conn, preset))
+    let preset = with_conn(&state, |conn| update_preset_in(conn, preset))?;
+    library::mirror_preset(&state, &preset);
+    Ok(preset)
 }
 
 #[tauri::command]
 pub async fn delete_preset(preset_id: String, state: State<'_, AppState>) -> CmdResult<()> {
     let id = parse_id(&preset_id)?;
-    with_conn(&state, |conn| delete_preset_in(conn, &id))
+    with_conn(&state, |conn| delete_preset_in(conn, &id))?;
+    library::mirror_delete(&state, ItemKind::Preset, &id);
+    Ok(())
 }
 
 // ============================================================================
@@ -356,7 +365,9 @@ pub async fn create_pen_name_profile(
     pen_name: String,
     state: State<'_, AppState>,
 ) -> CmdResult<PenNameProfile> {
-    with_conn(&state, |conn| create_pen_name_profile_in(conn, &pen_name))
+    let profile = with_conn(&state, |conn| create_pen_name_profile_in(conn, &pen_name))?;
+    library::mirror_profile(&state, &profile);
+    Ok(profile)
 }
 
 #[tauri::command]
@@ -364,7 +375,9 @@ pub async fn update_pen_name_profile(
     profile: PenNameProfile,
     state: State<'_, AppState>,
 ) -> CmdResult<PenNameProfile> {
-    with_conn(&state, |conn| update_pen_name_profile_in(conn, profile))
+    let profile = with_conn(&state, |conn| update_pen_name_profile_in(conn, profile))?;
+    library::mirror_profile(&state, &profile);
+    Ok(profile)
 }
 
 #[tauri::command]
@@ -376,7 +389,9 @@ pub async fn delete_pen_name_profile(
     with_conn(&state, |conn| {
         pdb::delete_pen_name_profile(conn, &id).map_err(err)?;
         Ok(())
-    })
+    })?;
+    library::mirror_delete(&state, ItemKind::PenName, &id);
+    Ok(())
 }
 
 // ============================================================================
@@ -626,6 +641,7 @@ pub async fn export_epub(
     if let Some(message) = preflight::blocking_message(&issues) {
         return Err(message);
     }
+    let paths = library::epubcheck_paths(&state);
     tauri::async_runtime::spawn_blocking(move || {
         epub::write_epub(&pkg, &path)?;
         let mut report = EpubReport {
@@ -635,11 +651,42 @@ pub async fn export_epub(
             epubcheck: None,
             epubcheck_hint: None,
         };
-        validate_into(
-            &mut report,
-            epubcheck::find(&epubcheck::SearchPaths::from_env()),
-        );
+        validate_into(&mut report, epubcheck::find(&paths));
         Ok(report)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Export every edition of the open book into `folder`: print PDFs with
+/// their cover specs, and EPUBs (checked with EPUBCheck when installed).
+#[tauri::command]
+pub async fn export_all_editions(
+    folder: String,
+    state: State<'_, AppState>,
+) -> CmdResult<export_all::ExportAllReport> {
+    use chrono::Datelike;
+    let now = chrono::Utc::now();
+    let year = chrono::Local::now().year();
+    let (title, jobs) = state.with_book(|book| {
+        let title = db::get_book(&book.conn)
+            .map_err(err)?
+            .map(|b| b.title)
+            .unwrap_or_default();
+        Ok((title, export_all::gather(&book.conn, &book.book_id, year)?))
+    })?;
+    let tool = epubcheck::find(&library::epubcheck_paths(&state));
+    let timestamp = print_pdf::now_datetime();
+    let modified = now.format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        export_all::run(
+            jobs,
+            &title,
+            std::path::Path::new(&folder),
+            timestamp,
+            &modified,
+            tool,
+        )
     })
     .await
     .map_err(|e| e.to_string())?
@@ -647,8 +694,8 @@ pub async fn export_epub(
 
 /// Whether EPUBCheck is installed, and how to install it if not.
 #[tauri::command]
-pub async fn epubcheck_status() -> CmdResult<epubcheck::Status> {
-    Ok(epubcheck::status(&epubcheck::SearchPaths::from_env()))
+pub async fn epubcheck_status(state: State<'_, AppState>) -> CmdResult<epubcheck::Status> {
+    Ok(epubcheck::status(&library::epubcheck_paths(&state)))
 }
 
 #[cfg(test)]

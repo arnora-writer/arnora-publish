@@ -30,8 +30,10 @@
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
 
+/* Dark theme: follows the computer unless Settings picks light or dark
+   (applyTheme sets data-theme on <html>). Keep the two blocks the same. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --color-paper: #1b1714;
     --color-surface: #25201c;
     --color-sunken: #201b17;
@@ -51,6 +53,38 @@
     --color-disabled: #322b25;
     --color-on-disabled: #7f7468;
   }
+}
+:root[data-theme="dark"] {
+  --color-paper: #1b1714;
+  --color-surface: #25201c;
+  --color-sunken: #201b17;
+  --color-ink: #f2ece4;
+  --color-ink-muted: #b9aea2;
+  --color-rule: #3d352e;
+  --color-accent: #e59a6b;
+  --color-accent-hover: #f0b38c;
+  --color-on-accent: #1b1714;
+  --color-accent-soft: #3a2a20;
+  --color-danger: #f19999;
+  --color-danger-soft: #3b2222;
+  --color-success: #9fd39a;
+  --color-success-soft: #22311f;
+  --color-warning: #f0c56a;
+  --color-warning-soft: #362c17;
+  --color-disabled: #322b25;
+  --color-on-disabled: #7f7468;
+}
+
+html {
+  color-scheme: light dark;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 html,

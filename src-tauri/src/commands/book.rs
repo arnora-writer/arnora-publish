@@ -187,6 +187,7 @@ pub async fn create_book_from_manuscript(
     )?;
     let info = book_info(&open.path, &open.conn)?;
     state.set_book(open)?;
+    super::library::sync_open_book(&state);
     remember(&state, &info);
     Ok(info)
 }
@@ -196,6 +197,7 @@ pub async fn open_book(path: String, state: State<'_, AppState>) -> CmdResult<Bo
     let open = open_book_at(&PathBuf::from(path))?;
     let info = book_info(&open.path, &open.conn)?;
     state.set_book(open)?;
+    super::library::sync_open_book(&state);
     remember(&state, &info);
     Ok(info)
 }

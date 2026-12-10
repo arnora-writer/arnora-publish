@@ -2,6 +2,7 @@
 //! `lib.rs`, or it compiles and then fails only at runtime.
 
 pub mod book;
+pub mod library;
 pub mod manuscript_update;
 pub mod publish;
 pub mod state;

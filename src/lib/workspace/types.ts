@@ -290,6 +290,27 @@ export interface EpubCheckStatus {
   installHint: string;
 }
 
+// Export all (commands/publish/export_all.rs)
+
+export interface EditionExport {
+  editionId: string;
+  name: string;
+  kind: EditionKind;
+  /** Full paths of the files written. */
+  files: string[];
+  /** Why nothing (or not everything) was written. */
+  error: string | null;
+  warnings: number;
+  /** EPUBCheck's verdict for an EPUB; null when it didn't run. */
+  epubcheckPassed: boolean | null;
+}
+
+export interface ExportAllReport {
+  folder: string;
+  editions: EditionExport[];
+  epubcheckHint: string | null;
+}
+
 // Book IR (commands/publish/ir.rs)
 
 export interface IrRun {

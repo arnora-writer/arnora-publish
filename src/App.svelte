@@ -4,6 +4,7 @@
   import Workspace from "$lib/workspace/Workspace.svelte";
   import ImportDialog from "$lib/screens/ImportDialog.svelte";
   import Library from "$lib/screens/Library.svelte";
+  import Settings from "$lib/screens/Settings.svelte";
 
   let version = $state("");
 
@@ -15,7 +16,9 @@
   });
 </script>
 
-{#if app.book}
+{#if app.screen === "settings" && app.started}
+  <Settings {app} />
+{:else if app.book}
   {#key app.book.book.id}
     <Workspace {app} info={app.book} />
   {/key}

@@ -1,9 +1,14 @@
 //! The app library: a small SQLite file in the app-data folder that remembers
-//! things across books. For now it holds the list of recent books; later it
-//! also holds the preset and pen-name library.
+//! things across books: recent books, the writer's own presets and pen-name
+//! profiles ([`shared`]), app settings ([`settings`]) and the one-time import
+//! from Arnora Writer ([`arnora_writer`]).
 //!
 //! Like a book file it uses the rollback journal, and it is stamped with its
 //! own `application_id` ("ARNL") so it is never mistaken for a book.
+
+pub mod arnora_writer;
+pub mod settings;
+pub mod shared;
 
 use rusqlite::{params, Connection, Result};
 use serde::Serialize;
@@ -34,7 +39,13 @@ fn initialize(conn: &Connection) -> Result<()> {
             author TEXT,
             opened_at TEXT NOT NULL
         );
-        PRAGMA application_id = {APPLICATION_ID};"
+        CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        {}
+        PRAGMA application_id = {APPLICATION_ID};",
+        shared::TABLES
     ))
 }
 
