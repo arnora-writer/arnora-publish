@@ -2,10 +2,15 @@ name: Release Build
 
 # Builds unsigned-by-Apple installers for every platform and checks that the macOS
 # app carries a complete ad-hoc signature, so a "damaged" build can't slip out.
-# Nothing is published: bundles are uploaded as workflow artifacts for testing.
+# On a pull request or a manual run nothing is published: bundles are uploaded as
+# workflow artifacts for testing. Pushing a version tag (v0.1.0) also attaches the
+# Windows and Linux installers to a draft GitHub release, which the owner publishes
+# after adding the Mac build (docs/release-checklist.md).
 
 on:
   workflow_dispatch:
+  push:
+    tags: ["v*"]
   pull_request:
     branches: [main]
     paths:
@@ -90,6 +95,43 @@ jobs:
           name: bundles-${{ matrix.target }}
           path: src-tauri/target/**/release/bundle/
           retention-days: 7
+
+  # A version tag gets a draft release with the installers and the CHANGELOG section.
+  draft-release:
+    name: Draft release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: bundle
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+          pattern: bundles-*
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "CHANGELOG.md has no section for $version" >&2
+            exit 1
+          fi
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=$(find artifacts -type f \( -name '*.msi' -o -name '*-setup.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \))
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Arnora Publish ${GITHUB_REF_NAME#v}" --notes-file notes.md $files
 
   # GitHub never assigns a macOS runner to this account's jobs (they sit queued, then
   # cancel after 15 minutes with no logs), so this job runs only when the workflow is

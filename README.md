@@ -11,10 +11,33 @@ Scrivener or Markdown, then update the book in Arnora Publish.
 - **No AI.** Nothing is generated or rewritten.
 - **Free and open source** under the MIT licence.
 
-> **Status:** early development. This first build is the empty app shell; the plan and
-> its phases are in [PLAN.md](PLAN.md).
+## What it does
 
-## Installing on macOS
+- **Imports** Word (`.docx`, including Google Docs downloads), Markdown and Scrivener 3
+  manuscripts, and **updates** the book when you change the manuscript, keeping every
+  setting.
+- **Print PDFs** for KDP paperback and hardcover, IngramSpark, Lulu, Barnes & Noble
+  Press and Draft2Digital Print, with each platform's trims, page limits and margins.
+- **Cover spec sheets**: full cover size, spine width and barcode position, with a
+  full-size PDF template for your cover designer.
+- **Retail EPUB 3**, for every store or tuned for Kindle, Apple Books, Kobo or Google
+  Play Books.
+- **Preflight** before every export, so a file the platform would reject never leaves.
+
+See the [user guide](docs/user-guide.md) to get started, and [CHANGELOG.md](CHANGELOG.md)
+for what's in each release.
+
+## Installing
+
+Download the installer for your system from the
+[releases page](https://github.com/arnora-writer/arnora-publish/releases):
+
+- **Windows:** the `.msi` or `-setup.exe`. Windows SmartScreen may warn that the app is
+  unrecognised, because it isn't code-signed: choose **More info > Run anyway**.
+- **Linux:** the `.AppImage` (make it executable and run it), `.deb` or `.rpm`.
+- **macOS:** the `.dmg`, then see below.
+
+### macOS
 
 Builds are ad-hoc signed but not notarised by Apple, so the first launch shows a warning
 that macOS can't verify the developer:
@@ -68,6 +91,8 @@ npm run test:rust      # Rust tests
 npm run check:all      # types, formatting and lint, as CI runs them
 npm run verify:macos-signature   # after a macOS build: fail if the signature is broken
 ```
+
+Releases follow [docs/release-checklist.md](docs/release-checklist.md).
 
 ## Licence
 
