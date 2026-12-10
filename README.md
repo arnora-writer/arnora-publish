@@ -37,8 +37,10 @@ is built on your own Mac. One-time setup, in Terminal:
 
 ```bash
 xcode-select --install                                   # Apple's command line tools
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust
-brew install node@22                                     # or the installer from nodejs.org
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # Rust (press Enter for defaults)
+source "$HOME/.cargo/env"                                # use Rust in this Terminal window
+brew install node@22 && brew link --overwrite --force node@22   # or the installer from nodejs.org
+rustup --version && cargo --version && node --version    # all three should answer; Node v22
 ```
 
 Then, from a checkout of this repository:

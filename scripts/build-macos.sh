@@ -18,7 +18,7 @@ fi
 
 for tool in node npm cargo rustup xcrun; do
   if ! command -v "$tool" >/dev/null 2>&1; then
-    echo "build-macos: '$tool' is missing. See README.md > Building on a Mac." >&2
+    echo "build-macos: '$tool' is missing. See README.md > Building on a Mac. (Just installed Rust? Run: source \"\$HOME/.cargo/env\")" >&2
     exit 1
   fi
 done
