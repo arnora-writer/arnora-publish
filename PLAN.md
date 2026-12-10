@@ -128,7 +128,7 @@ Each phase is one PR to the new repo, from its own branch, with tests. Estimates
 
 | Phase | Scope | Est. |
 |---|---|---|
-| **0. New repo** | You create the empty repo. I scaffold a fresh Tauri 2 + Svelte 5 app: `productName` "Arnora Publish", identifier `com.arnorapublish.app`, crate `arnora_publish`, version 0.1.0, MIT `LICENSE` + `NOTICE.md`, `CLAUDE.md` with the standing rules, CI (format, lint, clippy, tests), commitlint. No updater, no feedback, no network permissions in capabilities. | 1 |
+| **0. New repo** | You create the empty repo. I scaffold a fresh Tauri 2 + Svelte 5 app: `productName` "Arnora Publish", identifier `com.arnorapublish.desktop`, crate `arnora_publish`, version 0.1.0, MIT `LICENSE` + `NOTICE.md`, `CLAUDE.md` with the standing rules, CI (format, lint, clippy, tests), commitlint. No updater, no feedback, no network permissions in capabilities. | 1 |
 | **1. Engine port** | Move IR, Typst, EPUB, preflight, cover spec, platforms, presets, pen names, fonts and templates. New book-file schema (4.1). Copy the Kindling-derived helpers. Port the existing Rust tests and make them pass against the new store. | 3–4 |
 | **2. Importers** | `.docx` and Markdown (moved), Scrivener (new, 4.3), and **Update manuscript** re-import (4.2). | 3–4 |
 | **3. App shell and UI kit** | Library, Book workspace, Editions panel, Pen names, Settings. Own UI kit replacing Press (section 3). Vitest tests with coverage gates. | 4–5 |
