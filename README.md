@@ -1,4 +1,37 @@
-# Arnora Publish
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="static/arnora/arnora-icon-reversed.svg" />
+    <img src="static/arnora/arnora-icon.svg" alt="" width="140" />
+  </picture>
+</p>
+
+<h1 align="center">Arnora Publish</h1>
+
+<p align="center">
+  <strong>Turn a finished manuscript into files ready to upload.</strong><br />
+  Print PDFs and retail EPUBs for self-publishing, made on your own computer.
+</p>
+
+<p align="center">
+  <a href="https://github.com/arnora-writer/arnora-publish/releases/latest">Download</a> ·
+  <a href="#what-it-does">Features</a> ·
+  <a href="docs/user-guide.md">User guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="docs/release-checklist.md">Release checklist</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/arnora-writer/arnora-publish/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/arnora-writer/arnora-publish/actions/workflows/ci.yml/badge.svg?branch=main" /></a>
+  <a href="https://github.com/arnora-writer/arnora-publish/actions/workflows/release-build.yml"><img alt="Release Build" src="https://github.com/arnora-writer/arnora-publish/actions/workflows/release-build.yml/badge.svg" /></a>
+  <a href="https://github.com/arnora-writer/arnora-publish/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/arnora-writer/arnora-publish?label=version&sort=semver" /></a>
+  <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/license-MIT-green" /></a>
+  <img alt="Platforms: macOS, Windows, Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-lightgrey" />
+  <a href="https://v2.tauri.app"><img alt="Built with Tauri 2" src="https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white" /></a>
+  <a href="https://svelte.dev"><img alt="Svelte 5" src="https://img.shields.io/badge/Svelte-5-FF3E00?logo=svelte&logoColor=white" /></a>
+  <a href="https://typst.app"><img alt="Typst" src="https://img.shields.io/badge/PDF-Typst-239DAD?logo=typst&logoColor=white" /></a>
+</p>
+
+---
 
 Arnora Publish turns a finished manuscript into files ready to upload: print PDFs for
 KDP, IngramSpark, Lulu, Barnes & Noble Press and Draft2Digital, and retail EPUBs tuned
