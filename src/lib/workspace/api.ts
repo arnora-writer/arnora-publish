@@ -12,6 +12,7 @@ import type {
   EpubCheckStatus,
   EpubPreview,
   EpubReport,
+  ExportAllReport,
   IrBook,
   MatterItem,
   MatterKind,
@@ -61,6 +62,7 @@ export const publishApi = {
   exportEpub: (editionId: string, path: string) =>
     invoke<EpubReport>("export_epub", { editionId, path }),
   epubcheckStatus: () => invoke<EpubCheckStatus>("epubcheck_status"),
+  exportAll: (folder: string) => invoke<ExportAllReport>("export_all_editions", { folder }),
 };
 
 export type PublishApi = typeof publishApi;

@@ -16,13 +16,22 @@
 <main class="mx-auto flex min-h-full max-w-3xl flex-col gap-8 px-8 py-12">
   <header class="flex items-center gap-4">
     <picture>
-      <source srcset="/arnora/arnora-icon-reversed.svg" media="(prefers-color-scheme: dark)" />
-      <img src="/arnora/arnora-icon.svg" alt="" class="h-14 w-14" />
+      {#if app.settings.theme === "system"}
+        <source srcset="/arnora/arnora-icon-reversed.svg" media="(prefers-color-scheme: dark)" />
+      {/if}
+      <img
+        src={app.settings.theme === "dark"
+          ? "/arnora/arnora-icon-reversed.svg"
+          : "/arnora/arnora-icon.svg"}
+        alt=""
+        class="h-14 w-14"
+      />
     </picture>
-    <div>
+    <div class="flex-1">
       <h1 class="font-serif text-3xl text-ink">Arnora Publish</h1>
       <p class="text-ink-muted">Turn a finished manuscript into files ready to upload.</p>
     </div>
+    <Button variant="ghost" onclick={() => app.openSettings()}>Settings</Button>
   </header>
 
   {#if app.error}

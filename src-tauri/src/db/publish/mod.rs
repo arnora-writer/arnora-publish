@@ -2,8 +2,9 @@
 //! pen-name profiles and per-chapter/scene print overrides.
 //!
 //! Created by [`initialize`], called from `db::initialize_schema` after the
-//! manuscript tables. Presets and pen-name profiles live in each book file for
-//! now, so a book renders the same on any computer.
+//! manuscript tables. Each book keeps its own copy of
+//! presets and pen-name profiles, so it renders the same on any computer; the
+//! app library (`crate::library::shared`) shares them between books.
 
 pub mod models;
 mod queries;

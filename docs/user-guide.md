@@ -74,6 +74,11 @@ export; warnings don't.
 - **Export EPUB** writes the ebook and, if [EPUBCheck](https://www.w3.org/publishing/epubcheck/)
   is installed, checks it the same way the stores do.
 
+**Export all…** at the top writes every edition into one folder: each print PDF with
+its cover spec, and each EPUB. An edition that preflight blocks is skipped and listed
+with the reason; the others still export. Files from an earlier run with the same
+names are replaced.
+
 Always order a printed proof before you publish a print edition.
 
 ## 5. Fix text and update the book
@@ -88,3 +93,18 @@ Arnora Publish doesn't edit prose. When you change the manuscript:
    renamed or moved chapters keep their settings.
 
 If you moved the manuscript, **Find the manuscript…** points the book at its new place.
+
+## 6. Settings
+
+Open **Settings** from the library or from a book.
+
+- **Theme**: match the computer, or always light or dark.
+- **New books**: the folder the save dialog starts in when you make a book file.
+- **EPUBCheck**: where it is installed, if the app doesn't find it by itself.
+- **Presets and pen names**: presets you make and pen-name profiles you add show up in
+  every book, and each book keeps its own copy so it looks the same on another
+  computer. Deleting one removes it from other books when they next open, unless an
+  edition there still uses it.
+- **Import from Arnora Writer**: if you used Arnora Writer, this brings over your own
+  presets and pen-name profiles once. Arnora Writer's files are only read, never
+  changed. If its data is somewhere unusual, choose its `kindling.db` file.

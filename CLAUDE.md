@@ -38,8 +38,8 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   `db/mod.rs` opens and creates files (`application_id` stamp, `user_version` schema
   version; bump `SCHEMA_VERSION` and add a migration when a table changes), `db/book.rs`
   holds the manuscript (book, source, chapters, scenes, assets), and `db/publish/` the
-  editions, matter, presets, pen names and print flags. Presets and pen names live in
-  each book file for now. Rollback journal, never WAL, so a book stays one file.
+  editions, matter, presets, pen names and print flags. Each book keeps its own copy of the
+  presets and pen names it uses; the app library shares them between books. Rollback journal, never WAL, so a book stays one file.
 - `src-tauri/src/commands/`: Tauri commands. `book.rs` makes, opens and closes book
   files (the open book lives in `state.rs`); `publish/` is the engine (Book IR,
   `print_layout.rs` + Typst PDF, `epub.rs`, `preflight.rs`, `cover_spec.rs`,
@@ -74,7 +74,16 @@ write_samples -- --ignored` (preset PDFs) and `... write_book_file_samples -- --
 - `src-tauri/src/kindling_derived/`: helpers ported from Kindling, so their origin is
   obvious.
 - `src-tauri/src/library/`: the app library (`library.sqlite` in the app-data folder,
-  `application_id` "ARNL"): recent books now, the preset and pen-name library later.
+  `application_id` "ARNL"): recent books, settings (`settings.rs`, one JSON value), the
+  shared preset and pen-name library (`shared.rs`) and the one-time Arnora Writer import
+  (`arnora_writer.rs`, reads `com.arnorawriter.app/kindling.db` read-only). Opening or
+  making a book syncs it with the library (newest `modified_at` wins; deletions are
+  tombstones in `deleted_items` and stay in a book while an edition uses them), and the
+  preset and pen-name commands mirror each change (`commands/library.rs`). Built-in
+  presets never go into the library. Settings' EPUBCheck path feeds
+  `SearchPaths.override_path`; `ARNORA_EPUBCHECK` still wins. Export all is
+  `commands/publish/export_all.rs`. Theme: `applyTheme` sets `data-theme` on `<html>`;
+  `app.css` keeps the dark tokens in two matching blocks (media query and forced).
   The app runs without it if the folder can't be used.
 - `src/lib/`: frontend modules with co-located `*.test.ts`. `ui/` is the app's own UI kit
   (Button, Field, Select, Checkbox, SegmentedControl, Dialog, Notice, Badge, StatGroup),

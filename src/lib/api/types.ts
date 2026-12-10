@@ -139,3 +139,43 @@ export interface UpdatedBook {
   update: ManuscriptUpdate;
   book: BookInfo;
 }
+
+// ---- App library: settings and the Arnora Writer import ----
+// Mirrors `src-tauri/src/library/settings.rs` and `commands/library.rs`.
+
+export type Theme = "system" | "light" | "dark";
+
+export interface AppSettings {
+  theme: Theme;
+  /** Where the save dialog starts for a new book file. */
+  defaultFolder: string | null;
+  /** An EPUBCheck jar or launcher to use instead of searching for one. */
+  epubcheckPath: string | null;
+  /** Set by the backend when presets and pen names were imported. */
+  arnoraWriterImportedAt: string | null;
+}
+
+export interface ImportReport {
+  presets: number;
+  penNames: number;
+  skipped: number;
+}
+
+export interface SyncReport {
+  toBook: number;
+  toLibrary: number;
+  removedFromBook: number;
+}
+
+export interface ArnoraWriterStatus {
+  path: string | null;
+  available: ImportReport | null;
+  problem: string | null;
+  importedAt: string | null;
+}
+
+export interface ArnoraWriterImport {
+  report: ImportReport;
+  importedAt: string;
+  book: SyncReport | null;
+}

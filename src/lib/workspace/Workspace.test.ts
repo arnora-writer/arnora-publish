@@ -923,3 +923,59 @@ describe("Workspace", { timeout: 20000 }, () => {
     await waitFor(() => expect(called("update_edition")).toHaveLength(1));
   });
 });
+
+describe("Workspace: export all and settings", { timeout: 20000 }, () => {
+  const allReport = (folder: string) => ({
+    folder,
+    editions: [
+      {
+        editionId: "e1",
+        name: "KDP Paperback",
+        kind: "paperback",
+        files: [`${folder}/Ledger - KDP Paperback.pdf`],
+        error: null,
+        warnings: 0,
+        epubcheckPassed: null,
+      },
+    ],
+    epubcheckHint: null,
+  });
+
+  it("exports every edition into a chosen folder and shows the report", async () => {
+    await mount();
+    vi.mocked(open).mockResolvedValueOnce(null);
+    await fireEvent.click(screen.getByRole("button", { name: "Export all…" }));
+    expect(called("export_all_editions")).toHaveLength(0);
+
+    overrides.export_all_editions = (a) => allReport(a.folder as string);
+    vi.mocked(open).mockResolvedValueOnce("/out");
+    await fireEvent.click(screen.getByRole("button", { name: "Export all…" }));
+    await screen.findByTestId("export-all");
+    expect(lastOf(vi.mocked(open).mock.calls)![0]).toMatchObject({
+      directory: true,
+      defaultPath: "/books",
+    });
+    expect(called("export_all_editions")[0][1]).toEqual({ folder: "/out" });
+    expect(screen.getByText("The edition was exported.")).toBeTruthy();
+    vi.mocked(revealItemInDir).mockResolvedValueOnce();
+    await fireEvent.click(screen.getByRole("button", { name: "Show the files" }));
+    expect(vi.mocked(revealItemInDir)).toHaveBeenCalledWith("/out/Ledger - KDP Paperback.pdf");
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByTestId("export-all")).toBeNull());
+  });
+
+  it("explains a failed export all", async () => {
+    await mount();
+    overrides.export_all_editions = () => Promise.reject("Disk full");
+    vi.mocked(open).mockResolvedValueOnce("/out");
+    await fireEvent.click(screen.getByRole("button", { name: "Export all…" }));
+    expect(await screen.findByText("Couldn't export the editions: Disk full")).toBeTruthy();
+  });
+
+  it("opens Settings", async () => {
+    const { app } = renderWorkspace();
+    await screen.findByRole("tab", { name: /KDP Paperback/ });
+    await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(app.screen).toBe("settings");
+  });
+});

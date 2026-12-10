@@ -155,3 +155,67 @@ describe("app state", () => {
     expect(app.book).not.toBeNull();
   });
 });
+
+describe("app settings", () => {
+  beforeEach(() => {
+    mockedInvoke.mockReset();
+    mockedSave.mockReset();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    delete document.documentElement.dataset.theme;
+  });
+
+  const saved = {
+    theme: "dark" as const,
+    defaultFolder: "/library",
+    epubcheckPath: null,
+    arnoraWriterImportedAt: null,
+  };
+
+  it("loads settings on start and applies the theme", async () => {
+    backend({ get_open_book: () => null, list_recent_books: () => [], get_settings: () => saved });
+    const app = createAppState();
+    await app.start();
+    expect(app.settings).toEqual(saved);
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("falls back to the defaults when settings can't load", async () => {
+    backend({ get_settings: () => Promise.reject("no library") });
+    const app = createAppState();
+    await app.loadSettings();
+    expect(app.settings.theme).toBe("system");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("saves settings, and puts the theme back when saving fails", async () => {
+    backend({ update_settings: (a) => a!.settings });
+    const app = createAppState();
+    await app.saveSettings({ ...app.settings, theme: "light" });
+    expect(app.settings.theme).toBe("light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+
+    backend({ update_settings: () => Promise.reject("read-only") });
+    await expect(app.saveSettings({ ...app.settings, theme: "dark" })).rejects.toBe("read-only");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("switches to Settings and back", () => {
+    const app = createAppState();
+    expect(app.screen).toBe("main");
+    app.openSettings();
+    expect(app.screen).toBe("settings");
+    app.closeSettings();
+    expect(app.screen).toBe("main");
+  });
+
+  it("suggests new book files in the default folder", async () => {
+    const app = createAppState();
+    app.settings = { ...app.settings, defaultFolder: "/library" };
+    app.importPath = "/drafts/ledger.docx";
+    mockedSave.mockResolvedValueOnce(null);
+    expect(await app.createBook(null, "The Lantern Ledger")).toBe(false);
+    expect(mockedSave.mock.calls[0][0]).toMatchObject({
+      defaultPath: "/library/The Lantern Ledger.arnorabook",
+    });
+  });
+});
