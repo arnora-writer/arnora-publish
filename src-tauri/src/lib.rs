@@ -55,6 +55,8 @@ pub fn run() {
             commands::publish::reorder_matter_items,
             commands::publish::set_print_flags,
             commands::book::update_book_details,
+            commands::manuscript_update::preview_manuscript_update,
+            commands::manuscript_update::update_manuscript,
             commands::publish::update_edition,
             commands::publish::update_matter_item,
             commands::publish::update_pen_name_profile,

@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ScrivenerProject Template="NO" Version="2.0" Identifier="5E1F0C2A-9B7D-4E3F-8A61-2C4D6E8F0A1B" Creator="SCRMAC-3.3.6-17491" Device="Fixture" Author="Mara Quill">
+    <Binder>
+        <BinderItem UUID="DRAFT-0000-4000-8000-000000000000" Type="DraftFolder" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Draft</Title>
+        <Children>
+        <BinderItem UUID="A1B2C3D4-0001-4000-8000-000000000001" Type="Folder" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Part One: The Harbour</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        <Children>
+        <BinderItem UUID="A1B2C3D4-0002-4000-8000-000000000002" Type="Folder" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Chapter 1: The Lamp Room</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        <Children>
+        <BinderItem UUID="A1B2C3D4-0003-4000-8000-000000000003" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Arrival</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        </BinderItem>
+        <BinderItem UUID="A1B2C3D4-0004-4000-8000-000000000004" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>The Ledger</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        <Children>
+        <BinderItem UUID="A1B2C3D4-0005-4000-8000-000000000005" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Margin note</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        </BinderItem>
+        </Children>
+        </BinderItem>
+        </Children>
+        </BinderItem>
+        <BinderItem UUID="A1B2C3D4-0006-4000-8000-000000000006" Type="Folder" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Chapter 2: Low Tide</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        <Children>
+        <BinderItem UUID="A1B2C3D4-0007-4000-8000-000000000007" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Fog</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        </BinderItem>
+        <BinderItem UUID="A1B2C3D4-0008-4000-8000-000000000008" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Notes to self</Title>
+        </BinderItem>
+        </Children>
+        </BinderItem>
+        </Children>
+        </BinderItem>
+        <BinderItem UUID="A1B2C3D4-0009-4000-8000-000000000009" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Epilogue</Title>
+        <MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData>
+        </BinderItem>
+        <BinderItem UUID="A1B2C3D4-0012-4000-8000-000000000012" Type="Folder" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Cut scenes</Title>
+        <Children>
+        <BinderItem UUID="A1B2C3D4-0010-4000-8000-000000000010" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Old opening</Title>
+        </BinderItem>
+        </Children>
+        </BinderItem>
+        </Children>
+        </BinderItem>
+        <BinderItem UUID="RESEARCH-0000-4000-8000-000000000000" Type="ResearchFolder" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Research</Title>
+        <Children>
+        <BinderItem UUID="A1B2C3D4-0011-4000-8000-000000000011" Type="Text" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Lamp oils</Title>
+        </BinderItem>
+        </Children>
+        </BinderItem>
+        <BinderItem UUID="TRASH-0000-4000-8000-000000000000" Type="TrashFolder" Created="2026-01-01 10:00:00 +0000" Modified="2026-01-01 10:00:00 +0000">
+        <Title>Trash</Title>
+        </BinderItem>
+    </Binder>
+</ScrivenerProject>

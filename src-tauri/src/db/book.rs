@@ -385,8 +385,40 @@ pub fn delete_scene(conn: &Connection, scene_id: &Uuid) -> Result<()> {
     Ok(())
 }
 
-/// Replace every chapter and scene of the book in one transaction. Used by
-/// import; re-import will match chapters before calling this.
+/// Save a chapter's title, position and part flag. Its id, and so its print
+/// flags, stay.
+pub fn update_chapter(conn: &Connection, chapter: &Chapter) -> Result<()> {
+    conn.execute(
+        "UPDATE chapters SET position = ?2, title = ?3, is_part = ?4 WHERE id = ?1",
+        params![
+            chapter.id.to_string(),
+            chapter.position,
+            chapter.title,
+            chapter.is_part
+        ],
+    )?;
+    Ok(())
+}
+
+/// Save a scene's chapter, position, title and text. Its id, and so its print
+/// flags, stay.
+pub fn update_scene(conn: &Connection, scene: &Scene) -> Result<()> {
+    conn.execute(
+        "UPDATE scenes SET chapter_id = ?2, position = ?3, title = ?4, html = ?5 WHERE id = ?1",
+        params![
+            scene.id.to_string(),
+            scene.chapter_id.to_string(),
+            scene.position,
+            scene.title,
+            scene.html
+        ],
+    )?;
+    Ok(())
+}
+
+/// Replace every chapter and scene of the book in one transaction. Print flags
+/// on the old chapters and scenes go with them; Update manuscript keeps them
+/// by matching chapters instead (see `commands::manuscript_update`).
 pub fn replace_manuscript(
     conn: &mut Connection,
     book_id: &Uuid,
