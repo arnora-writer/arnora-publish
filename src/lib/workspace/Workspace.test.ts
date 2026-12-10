@@ -287,7 +287,7 @@ describe("Workspace", { timeout: 20000 }, () => {
   it("adds, switches and deletes editions", async () => {
     await mount();
     await fireEvent.click(screen.getByRole("button", { name: /Add edition/ }));
-    await fireEvent.click(screen.getByRole("button", { name: /^Hardcover/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /^KDP hardcover/ }));
     await screen.findByRole("tab", { name: /KDP Hardcover/ });
     expect(screen.getByRole("tab", { name: /KDP Hardcover/ }).getAttribute("aria-selected")).toBe(
       "true"

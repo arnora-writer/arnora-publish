@@ -1,0 +1,57 @@
+# Draft2Digital Print paperback interior rules.
+# Sources: Draft2Digital FAQ (https://draft2digital.com/faq/) and "D2D Print
+# Update & Walk Thru" (https://draft2digital.com/blog/d2d-print-update-walk-thru-ep197/),
+# checked 2026-12-10: perfect-bound paperbacks only, black-and-white
+# (grayscale) interiors, 32 to 1050 pages, an uploaded print-ready PDF is
+# accepted, and odd page counts are rounded up to even. D2D prints through
+# Ingram's network and publishes no margin table of its own, so the margins
+# and gutter follow IngramSpark's (0.5in from the trim, gutter by page count).
+# An older D2D article gave 64 to 740 pages and a 5.25 x 8.5 trim; the FAQ is
+# newer and is used here.
+
+name = "D2D Print"
+min_pages = 32
+max_pages = 1050
+isbn_required = false
+bw_only = true
+trims = ["5x8", "5.25x8", "5.5x8.5", "6x9", "7.5x9.25", "8.5x11"]
+top_min_in = 0.5
+bottom_min_in = 0.5
+outside_min_in = 0.5
+outside_min_bleed_in = 0.5
+blank_last_page = false
+
+[[gutter]]
+max_pages = 300
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 500
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 700
+inside_min_in = 0.75
+
+[[gutter]]
+max_pages = 1050
+inside_min_in = 0.875
+
+# Wraparound cover. D2D gives a cover template sized to your interior and
+# paper, with the barcode area marked, and places the barcode itself. It
+# publishes no spine formula; as it prints through Ingram, the spine here is
+# the same paper-bulk estimate as IngramSpark's.
+[cover]
+source = "Draft2Digital FAQ (print cover template)"
+bleed_in = 0.125
+spine_per_page_white_in = 0.001953
+spine_per_page_cream_in = 0.002252
+spine_exact = false
+spine_text_min_pages = 80
+spine_text_clearance_in = 0.0625
+safe_in = 0.25
+barcode_width_in = 2.0
+barcode_height_in = 1.2
+barcode_from_bottom_in = 0.25
+barcode_from_spine_in = 0.25
+template_note = "Download D2D's print cover template for your book (it is sized to your interior and paper) and use its spine width for final art. D2D places the barcode."

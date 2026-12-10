@@ -55,11 +55,18 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   matches chapters by title, then by place between matched chapters, and scenes the
   same way. Matched rows keep their ids, so print flags stay. Preview before apply.
 - Sample outputs for a visual check: `ARNORA_SAMPLE_DIR=dir cargo test --lib
-  write_samples -- --ignored` (preset PDFs) and `... write_book_file_samples -- --ignored`
+write_samples -- --ignored` (preset PDFs) and `... write_book_file_samples -- --ignored`
   (a book file, PDF and EPUB from the Word fixture).
 - `src-tauri/resources/platforms/*.toml`: print platform rules as data, each with a
-  source URL and a "checked" date. `src-tauri/resources/stores/*.toml`: ebook store
-  profiles.
+  source URL and a "checked" date: KDP paperback and hardcover, IngramSpark, Lulu
+  paperback and hardcover, B&N Press paperback and hardcover, D2D Print. One
+  `EditionKind` per file (`platform::platform_for`); a new kind also needs its entry in
+  `EditionKind::ALL` and in `EDITION_KINDS` / `TRIM_SIZES` (`src/lib/workspace/model.ts`).
+  Optional keys: `trims`, `bw_only` (colour check), `default_comfort_in` (0 when the
+  gutter table is already a recommended total), and in `[cover]` `case_laminate`,
+  `hinge_in` and `spine_table` (a page-count table instead of a per-page spine).
+  Set `spine_exact = false` unless the spine figure is the platform's own.
+  `src-tauri/resources/stores/*.toml`: ebook store profiles.
 - `src-tauri/src/kindling_derived/`: helpers ported from Kindling, so their origin is
   obvious.
 - `src-tauri/src/library/`: the app library (`library.sqlite` in the app-data folder,

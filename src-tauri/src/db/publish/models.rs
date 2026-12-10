@@ -48,6 +48,21 @@ pub enum EditionKind {
     Ingram,
     /// Retail EPUB 3
     Epub,
+    /// Lulu perfect-bound paperback PDF
+    #[serde(rename = "lulu_paperback")]
+    LuluPaperback,
+    /// Lulu casewrap hardcover PDF
+    #[serde(rename = "lulu_hardcover")]
+    LuluHardcover,
+    /// Barnes & Noble Press paperback PDF
+    #[serde(rename = "bn_paperback")]
+    BnPaperback,
+    /// Barnes & Noble Press printed-case hardcover PDF
+    #[serde(rename = "bn_hardcover")]
+    BnHardcover,
+    /// Draft2Digital Print paperback PDF
+    #[serde(rename = "d2d_paperback")]
+    D2dPaperback,
 }
 
 text_enum!(EditionKind {
@@ -55,7 +70,27 @@ text_enum!(EditionKind {
     Hardcover => "hardcover",
     Ingram => "ingram",
     Epub => "epub",
+    LuluPaperback => "lulu_paperback",
+    LuluHardcover => "lulu_hardcover",
+    BnPaperback => "bn_paperback",
+    BnHardcover => "bn_hardcover",
+    D2dPaperback => "d2d_paperback",
 });
+
+impl EditionKind {
+    /// Every kind, in the order the app offers them.
+    pub const ALL: [EditionKind; 9] = [
+        EditionKind::Paperback,
+        EditionKind::Hardcover,
+        EditionKind::Ingram,
+        EditionKind::LuluPaperback,
+        EditionKind::LuluHardcover,
+        EditionKind::BnPaperback,
+        EditionKind::BnHardcover,
+        EditionKind::D2dPaperback,
+        EditionKind::Epub,
+    ];
+}
 
 impl EditionKind {
     pub fn is_print(&self) -> bool {

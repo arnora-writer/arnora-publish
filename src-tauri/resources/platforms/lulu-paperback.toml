@@ -1,0 +1,65 @@
+# Lulu perfect-bound paperback interior rules.
+# Source: Lulu Book Creation Guide
+# (https://assets.lulu.com/media/guides/en/lulu-book-creation-guide.pdf),
+# checked 2026-12-10: keep everything at least 0.5in inside the trim on every
+# side, and add to the inside margin by page count (none up to 60 pages,
+# 0.125in to 150, 0.5in to 400, 0.625in to 600, 0.75in above). The gutter
+# bands below are Lulu's recommended total inside margins, so the defaults add
+# no extra room on top of them. Paperbacks need at least 32 pages; the guide
+# states no maximum, and its spine table stops at 800.
+
+name = "Lulu paperback"
+min_pages = 32
+max_pages = 800
+isbn_required = false
+trims = [
+  "4.25x6.875", "5x8", "5.5x8.5", "5.83x8.27", "6x9", "6.14x9.21",
+  "6.63x10.25", "7x10", "7.44x9.68", "7.5x7.5", "8.27x11.69", "8.5x8.5", "8.5x11",
+]
+top_min_in = 0.5
+bottom_min_in = 0.5
+outside_min_in = 0.5
+outside_min_bleed_in = 0.5
+blank_last_page = false
+default_comfort_in = 0.0
+
+[[gutter]]
+max_pages = 60
+inside_min_in = 0.5
+
+[[gutter]]
+max_pages = 150
+inside_min_in = 0.625
+
+[[gutter]]
+max_pages = 400
+inside_min_in = 1.0
+
+[[gutter]]
+max_pages = 600
+inside_min_in = 1.125
+
+[[gutter]]
+max_pages = 800
+inside_min_in = 1.25
+
+# Full-wrap cover. Same guide: 0.125in bleed, a 0.5in safety margin inside the
+# trim, spine = pages / 444 + 0.06in (Lulu's own formula, on every paper), no
+# spine text on books of 80 pages or fewer, and 0.125in clear each side of it.
+# Lulu reserves a barcode area but gives no size; the box below is the common
+# 2 x 1.2in.
+[cover]
+source = "Lulu Book Creation Guide"
+bleed_in = 0.125
+spine_per_page_white_in = 0.0022523
+spine_per_page_cream_in = 0.0022523
+spine_extra_in = 0.06
+spine_exact = true
+spine_text_min_pages = 81
+spine_text_clearance_in = 0.125
+safe_in = 0.5
+barcode_width_in = 2.0
+barcode_height_in = 1.2
+barcode_from_bottom_in = 0.5
+barcode_from_spine_in = 0.5
+template_note = "After you upload the interior, Lulu offers a cover template sized to it. Check your art against that template before you send it."

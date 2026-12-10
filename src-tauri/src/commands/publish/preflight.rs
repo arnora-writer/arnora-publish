@@ -17,6 +17,7 @@ use typst::foundations::{Dict, Label, Selector, Value};
 use typst::introspection::{Introspector, MetadataElem};
 use typst::layout::{Abs, Frame, FrameItem};
 use typst::utils::PicoStr;
+use typst::visualize::Paint;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -200,6 +201,9 @@ pub fn check_print(layout: &Layout, edition: &Edition, platform: &Platform) -> V
     ));
 
     // The pages themselves.
+    if platform.bw_only {
+        issues.extend(check_colour(layout, &platform.name));
+    }
     issues.extend(check_page_sizes(layout));
     issues.extend(check_fonts(layout));
     issues.extend(check_markers(
@@ -319,6 +323,57 @@ fn check_fonts(layout: &Layout) -> Vec<Issue> {
         );
     }
     issues
+}
+
+/// Black-and-white printers turn colour into grey, so say where colour is
+/// used (a coloured ornament, heading or rule from the design settings).
+fn check_colour(layout: &Layout, platform: &str) -> Vec<Issue> {
+    first_coloured(layout.document.pages().iter().map(|p| &p.frame))
+        .map(|page| {
+            Issue::warning(
+                "colour",
+                format!(
+                    "{platform} prints black and white only, so colour on this page (and any others) will print as grey."
+                ),
+            )
+            .on(page)
+        })
+        .into_iter()
+        .collect()
+}
+
+/// Whether a paint would print differently in black and white.
+pub(crate) fn coloured(paint: &Paint) -> bool {
+    match paint {
+        Paint::Solid(color) => {
+            let rgb = color.to_rgb();
+            let (r, g, b) = (rgb.red, rgb.green, rgb.blue);
+            (r - g).abs() > 0.02 || (g - b).abs() > 0.02 || (r - b).abs() > 0.02
+        }
+        // Gradients and tilings aren't greyscale-safe either.
+        _ => true,
+    }
+}
+
+/// The first page (from 1) with coloured text or shapes on it.
+pub(crate) fn first_coloured<'a>(pages: impl Iterator<Item = &'a Frame>) -> Option<usize> {
+    fn has_colour(frame: &Frame) -> bool {
+        frame.items().any(|(_, item)| match item {
+            FrameItem::Group(group) => has_colour(&group.frame),
+            FrameItem::Text(text) => {
+                coloured(&text.fill) || text.stroke.as_ref().is_some_and(|s| coloured(&s.paint))
+            }
+            FrameItem::Shape(shape, _) => {
+                shape.fill.as_ref().is_some_and(coloured)
+                    || shape.stroke.as_ref().is_some_and(|s| coloured(&s.paint))
+            }
+            _ => false,
+        })
+    }
+    pages
+        .enumerate()
+        .find(|(_, f)| has_colour(f))
+        .map(|(i, _)| i + 1)
 }
 
 fn walk_text(frame: &Frame, f: &mut impl FnMut(&typst::text::TextItem)) {

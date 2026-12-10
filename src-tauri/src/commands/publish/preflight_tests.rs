@@ -138,3 +138,30 @@ fn chapters_ending_with_a_line_or_two_alone_are_flagged() {
     assert!(found[1].1.contains("two lines alone on page 4"));
     assert!(found[2].1.starts_with("A chapter ends with one line"));
 }
+
+#[test]
+fn colour_is_found_for_black_and_white_printers() {
+    use typst::layout::{Frame, FrameItem, Point, Size};
+    use typst::visualize::{Color, Geometry, Paint};
+    let shape = |color: Color| {
+        FrameItem::Shape(
+            Geometry::Rect(Size::new(Abs::pt(10.0), Abs::pt(10.0))).filled(Paint::Solid(color)),
+            typst::syntax::Span::detached(),
+        )
+    };
+    let grey = Color::from_u8(90, 90, 90, 255);
+    let red = Color::from_u8(200, 20, 20, 255);
+    assert!(!coloured(&Paint::Solid(Color::BLACK)));
+    assert!(!coloured(&Paint::Solid(grey.clone())));
+    assert!(coloured(&Paint::Solid(red.clone())));
+
+    let size = Size::new(Abs::pt(100.0), Abs::pt(100.0));
+    let mut plain = Frame::soft(size);
+    plain.push(Point::zero(), shape(grey));
+    let mut inner = Frame::soft(size);
+    inner.push(Point::zero(), shape(red));
+    let mut nested = Frame::soft(size);
+    nested.push_frame(Point::zero(), inner);
+    assert_eq!(first_coloured([&plain, &plain].into_iter()), None);
+    assert_eq!(first_coloured([&plain, &nested].into_iter()), Some(2));
+}

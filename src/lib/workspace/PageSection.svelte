@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Checkbox, Field, SegmentedControl, Select } from "$lib/ui";
-  import type { Edition, MarginsIn, Paper, PrintPreview } from "./types";
+  import type { Edition, MarginsIn, Paper, PrintKind, PrintPreview } from "./types";
   import {
     CUSTOM_TRIM,
     TRIM_SIZES,
@@ -16,7 +16,7 @@
     preview,
     onChange,
   }: {
-    edition: Edition & { kind: "paperback" | "hardcover" | "ingram" };
+    edition: Edition & { kind: PrintKind };
     /** The last layout, for the automatic margins it chose. */
     preview: PrintPreview | null;
     onChange: (patch: Partial<Edition>) => void;

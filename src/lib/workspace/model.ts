@@ -17,6 +17,7 @@ import type {
   PreflightIssue,
   Preset,
   PresetSettings,
+  PrintKind,
 } from "./types";
 
 // ============================================================================
@@ -34,13 +35,13 @@ export interface EditionKindInfo {
 export const EDITION_KINDS: EditionKindInfo[] = [
   {
     kind: "paperback",
-    label: "Paperback",
+    label: "KDP paperback",
     defaultName: "KDP Paperback",
     description: "KDP print-on-demand paperback PDF",
   },
   {
     kind: "hardcover",
-    label: "Hardcover",
+    label: "KDP hardcover",
     defaultName: "KDP Hardcover",
     description: "KDP case-laminate hardcover PDF",
   },
@@ -49,6 +50,36 @@ export const EDITION_KINDS: EditionKindInfo[] = [
     label: "IngramSpark",
     defaultName: "IngramSpark",
     description: "IngramSpark paperback or hardcover PDF",
+  },
+  {
+    kind: "lulu_paperback",
+    label: "Lulu paperback",
+    defaultName: "Lulu Paperback",
+    description: "Lulu perfect-bound paperback PDF",
+  },
+  {
+    kind: "lulu_hardcover",
+    label: "Lulu hardcover",
+    defaultName: "Lulu Hardcover",
+    description: "Lulu casewrap hardcover PDF",
+  },
+  {
+    kind: "bn_paperback",
+    label: "B&N Press paperback",
+    defaultName: "B&N Paperback",
+    description: "Barnes & Noble Press paperback PDF",
+  },
+  {
+    kind: "bn_hardcover",
+    label: "B&N Press hardcover",
+    defaultName: "B&N Hardcover",
+    description: "Barnes & Noble Press printed-case hardcover PDF",
+  },
+  {
+    kind: "d2d_paperback",
+    label: "D2D Print",
+    defaultName: "D2D Print",
+    description: "Draft2Digital Print paperback PDF (black and white)",
   },
   {
     kind: "epub",
@@ -62,7 +93,7 @@ export function kindInfo(kind: EditionKind): EditionKindInfo {
   return EDITION_KINDS.find((info) => info.kind === kind) ?? EDITION_KINDS[0];
 }
 
-export function isPrint(kind: EditionKind): boolean {
+export function isPrint(kind: EditionKind): kind is PrintKind {
   return kind !== "epub";
 }
 
@@ -88,7 +119,7 @@ export interface TrimOption {
 const trim = (value: string, label: string): TrimOption => ({ value, label });
 
 /** Common fiction trims each platform offers, in inches (width x height). */
-export const TRIM_SIZES: Record<Exclude<EditionKind, "epub">, TrimOption[]> = {
+export const TRIM_SIZES: Record<PrintKind, TrimOption[]> = {
   paperback: [
     trim("5x8", "5 × 8 in"),
     trim("5.06x7.81", "5.06 × 7.81 in"),
@@ -110,6 +141,42 @@ export const TRIM_SIZES: Record<Exclude<EditionKind, "epub">, TrimOption[]> = {
     trim("6x9", "6 × 9 in"),
     trim("6.14x9.21", "6.14 × 9.21 in"),
   ],
+  lulu_paperback: [
+    trim("4.25x6.875", "4.25 × 6.875 in (pocketbook)"),
+    trim("5x8", "5 × 8 in"),
+    trim("5.5x8.5", "5.5 × 8.5 in"),
+    trim("5.83x8.27", "A5 (5.83 × 8.27 in)"),
+    trim("6x9", "6 × 9 in"),
+    trim("6.14x9.21", "6.14 × 9.21 in"),
+  ],
+  lulu_hardcover: [
+    trim("5.5x8.5", "5.5 × 8.5 in"),
+    trim("5.83x8.27", "A5 (5.83 × 8.27 in)"),
+    trim("6x9", "6 × 9 in"),
+    trim("6.14x9.21", "6.14 × 9.21 in"),
+    trim("7x10", "7 × 10 in"),
+  ],
+  bn_paperback: [
+    trim("5x8", "5 × 8 in"),
+    trim("5.06x7.81", "5.06 × 7.81 in"),
+    trim("5.5x8.5", "5.5 × 8.5 in"),
+    trim("6x9", "6 × 9 in"),
+    trim("6.14x9.21", "6.14 × 9.21 in"),
+  ],
+  bn_hardcover: [
+    trim("5x8", "5 × 8 in"),
+    trim("5.5x8.5", "5.5 × 8.5 in"),
+    trim("6x9", "6 × 9 in"),
+    trim("6.14x9.21", "6.14 × 9.21 in"),
+    trim("7x10", "7 × 10 in"),
+  ],
+  d2d_paperback: [
+    trim("5x8", "5 × 8 in"),
+    trim("5.25x8", "5.25 × 8 in"),
+    trim("5.5x8.5", "5.5 × 8.5 in"),
+    trim("6x9", "6 × 9 in"),
+    trim("7.5x9.25", "7.5 × 9.25 in"),
+  ],
 };
 
 export const CUSTOM_TRIM = "custom";
@@ -129,7 +196,7 @@ export function parseTrim(raw: string | null | undefined): [number, number] | nu
 export function trimChoice(kind: EditionKind, trimSize: string | null): string {
   if (!isPrint(kind)) return CUSTOM_TRIM;
   const parsed = parseTrim(trimSize);
-  const match = TRIM_SIZES[kind as Exclude<EditionKind, "epub">].find((option) => {
+  const match = TRIM_SIZES[kind].find((option) => {
     const size = parseTrim(option.value)!;
     return parsed !== null && size[0] === parsed[0] && size[1] === parsed[1];
   });

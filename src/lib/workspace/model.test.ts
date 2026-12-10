@@ -16,6 +16,7 @@ import {
   formatInches,
   htmlToParagraphs,
   inEdition,
+  EDITION_KINDS,
   isPrint,
   kindInfo,
   matterIn,
@@ -49,6 +50,8 @@ import {
 describe("editions", () => {
   it("describes each kind and knows print from ebook", () => {
     expect(kindInfo("ingram").label).toBe("IngramSpark");
+    expect(kindInfo("d2d_paperback").defaultName).toBe("D2D Print");
+    expect(kindInfo("lulu_hardcover").label).toBe("Lulu hardcover");
     expect(kindInfo("nope" as never).kind).toBe("paperback");
     expect(isPrint("hardcover")).toBe(true);
     expect(isPrint("epub")).toBe(false);
@@ -87,6 +90,12 @@ describe("trim sizes", () => {
     expect(trimChoice("hardcover", "5x8")).toBe(CUSTOM_TRIM);
     expect(trimChoice("paperback", null)).toBe(CUSTOM_TRIM);
     expect(trimChoice("epub", "6x9")).toBe(CUSTOM_TRIM);
+    // Every print platform offers 6 x 9, and its own extra sizes.
+    for (const kind of EDITION_KINDS.map((k) => k.kind).filter(isPrint)) {
+      expect(trimChoice(kind, "6x9")).toBe("6x9");
+    }
+    expect(trimChoice("lulu_paperback", "5.83x8.27")).toBe("5.83x8.27");
+    expect(trimChoice("d2d_paperback", "6.14x9.21")).toBe(CUSTOM_TRIM);
   });
 });
 
