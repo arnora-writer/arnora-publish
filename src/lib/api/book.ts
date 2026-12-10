@@ -5,7 +5,15 @@
  * callers must catch.
  */
 import { invoke } from "@tauri-apps/api/core";
-import type { BookInfo, BookMeta, ImportOptions, ImportPreview, RecentBook } from "./types";
+import type {
+  BookInfo,
+  BookMeta,
+  ImportOptions,
+  ImportPreview,
+  ManuscriptUpdate,
+  RecentBook,
+  UpdatedBook,
+} from "./types";
 
 export const bookApi = {
   previewImport: (path: string, options: ImportOptions | null) =>
@@ -18,7 +26,26 @@ export const bookApi = {
   updateDetails: (book: BookMeta) => invoke<BookMeta>("update_book_details", { book }),
   listRecent: () => invoke<RecentBook[]>("list_recent_books"),
   forgetRecent: (path: string) => invoke<void>("forget_recent_book", { path }),
+  /** `sourcePath` points at a manuscript that has moved; null keeps the stored path. */
+  previewUpdate: (sourcePath: string | null) =>
+    invoke<ManuscriptUpdate>("preview_manuscript_update", { sourcePath, options: null }),
+  applyUpdate: (sourcePath: string | null) =>
+    invoke<UpdatedBook>("update_manuscript", { sourcePath, options: null }),
 };
+
+/** One-line summary of an update, such as "2 chapters changed, 1 added". */
+export function updateSummary(update: ManuscriptUpdate): string {
+  const parts: string[] = [];
+  const chapters = (n: number) => `${n} chapter${n === 1 ? "" : "s"}`;
+  if (update.changed) parts.push(`${chapters(update.changed)} changed`);
+  if (update.added) parts.push(`${chapters(update.added)} added`);
+  if (update.removed) parts.push(`${chapters(update.removed)} removed`);
+  if (update.renamed) parts.push(`${chapters(update.renamed)} renamed`);
+  if (update.reordered) parts.push("chapters reordered");
+  if (parts.length === 0) return "Nothing to update: the book already matches the manuscript.";
+  const text = parts.join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1) + ".";
+}
 
 /** Manuscript file types the importer reads, for the file picker. */
 export const MANUSCRIPT_FILTERS = [

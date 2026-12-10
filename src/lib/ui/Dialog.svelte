@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
 
   let {
     open = $bindable(false),
@@ -29,14 +29,15 @@
       if (typeof el.showModal === "function") el.showModal();
       else el.setAttribute("open", "");
     } else if (!open && el.open) {
+      // However the dialog was closed (its own button, Escape or the parent), say so once.
       if (typeof el.close === "function") el.close();
       else el.removeAttribute("open");
+      untrack(() => onClose?.());
     }
   });
 
   function close() {
     open = false;
-    onClose?.();
   }
 </script>
 
@@ -47,7 +48,10 @@
     ? 'max-w-3xl'
     : 'max-w-lg'}"
   onclose={() => {
-    if (open) close();
+    if (open) {
+      open = false;
+      onClose?.();
+    }
   }}
   oncancel={(e) => {
     e.preventDefault();

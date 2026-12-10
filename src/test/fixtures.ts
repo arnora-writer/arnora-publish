@@ -1,5 +1,5 @@
 // Fictional data for frontend tests. Never use real titles, imprints or pen names.
-import type { BookInfo, ImportPreview, RecentBook } from "$lib/api/types";
+import type { BookInfo, ImportPreview, ManuscriptUpdate, RecentBook } from "$lib/api/types";
 
 export function previewFixture(overrides: Partial<ImportPreview> = {}): ImportPreview {
   return {
@@ -69,6 +69,68 @@ export function recentFixture(overrides: Partial<RecentBook> = {}): RecentBook {
     author: "Mara Quill",
     opened_at: "2026-12-10T10:00:00Z",
     exists: true,
+    ...overrides,
+  };
+}
+
+export function updateFixture(overrides: Partial<ManuscriptUpdate> = {}): ManuscriptUpdate {
+  return {
+    source_path: "/books/The Lantern Ledger.docx",
+    source_changed: true,
+    chapters: [
+      {
+        title: "Part One",
+        is_part: true,
+        kind: "unchanged",
+        renamed_from: null,
+        scenes_added: 0,
+        scenes_removed: 0,
+        scenes_changed: 0,
+      },
+      {
+        title: "The Ferry",
+        is_part: false,
+        kind: "changed",
+        renamed_from: "The Crossing",
+        scenes_added: 1,
+        scenes_removed: 1,
+        scenes_changed: 2,
+      },
+      {
+        title: "Low Tide",
+        is_part: false,
+        kind: "added",
+        renamed_from: null,
+        scenes_added: 2,
+        scenes_removed: 0,
+        scenes_changed: 0,
+      },
+      {
+        title: "The Ledger",
+        is_part: false,
+        kind: "removed",
+        renamed_from: null,
+        scenes_added: 0,
+        scenes_removed: 3,
+        scenes_changed: 0,
+      },
+      {
+        title: "Northlight",
+        is_part: false,
+        kind: "unchanged",
+        renamed_from: "North Light",
+        scenes_added: 0,
+        scenes_removed: 0,
+        scenes_changed: 0,
+      },
+    ],
+    added: 1,
+    removed: 1,
+    changed: 1,
+    renamed: 2,
+    unchanged: 1,
+    reordered: false,
+    flags_dropped: 1,
     ...overrides,
   };
 }

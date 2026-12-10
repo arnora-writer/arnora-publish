@@ -69,8 +69,12 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   (Button, Field, Select, Checkbox, SegmentedControl, Dialog, Notice, Badge, StatGroup),
   built only from the tokens in `src/app.css`; use it before writing a control by hand.
   `api/` wraps the Tauri commands with typed calls, `app.svelte.ts` holds the open book
-  and the recent list, and `screens/` holds the Library, import preview and book screens.
-  Test fixtures (fictional) are in `src/test/fixtures.ts`.
+  and the recent list, and `screens/` holds the Library and import preview. `workspace/`
+  is the open book (editions, setup, matter, design, page, previews, preflight, Update
+  manuscript), ported from Arnora Writer; its own `.ws-*` classes and variables are in
+  `workspace/workspace.css`. `ui/` Field calls `onChange` on every keystroke, and a
+  Dialog calls `onClose` once however it closes. Test fixtures (fictional) are in
+  `src/test/fixtures.ts` and `src/test/publishFixtures.ts`.
 - Book text reaches Typst only as JSON data, never as markup.
 
 ## The IPC boundary
