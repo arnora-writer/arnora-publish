@@ -1,7 +1,7 @@
 <script lang="ts">
   import { app } from "$lib/app.svelte";
   import { loadAppInfo } from "$lib/appInfo";
-  import BookOverview from "$lib/screens/BookOverview.svelte";
+  import Workspace from "$lib/workspace/Workspace.svelte";
   import ImportDialog from "$lib/screens/ImportDialog.svelte";
   import Library from "$lib/screens/Library.svelte";
 
@@ -16,7 +16,9 @@
 </script>
 
 {#if app.book}
-  <BookOverview {app} info={app.book} />
+  {#key app.book.book.id}
+    <Workspace {app} info={app.book} />
+  {/key}
 {:else if app.started}
   <Library {app} {version} />
 {/if}

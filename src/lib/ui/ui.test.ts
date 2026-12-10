@@ -34,7 +34,6 @@ describe("UI kit", () => {
     expect(input.getAttribute("aria-describedby")).toContain("-error");
     expect(screen.getByText("As on the cover")).toBeTruthy();
     await fireEvent.input(input, { target: { value: "Ledger" } });
-    await fireEvent.change(input);
     expect(onChange).toHaveBeenCalledWith("Ledger");
   });
 

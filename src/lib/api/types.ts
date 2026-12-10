@@ -106,3 +106,36 @@ export interface ImportPreview {
   skipped_documents: string[];
   options: ImportOptions;
 }
+
+export type ChangeKind = "added" | "removed" | "changed" | "unchanged";
+
+/** `commands::manuscript_update::ChapterChange` */
+export interface ChapterChange {
+  title: string;
+  is_part: boolean;
+  kind: ChangeKind;
+  renamed_from: string | null;
+  scenes_added: number;
+  scenes_removed: number;
+  scenes_changed: number;
+}
+
+/** `commands::manuscript_update::ManuscriptUpdate` */
+export interface ManuscriptUpdate {
+  source_path: string;
+  source_changed: boolean;
+  chapters: ChapterChange[];
+  added: number;
+  removed: number;
+  changed: number;
+  renamed: number;
+  unchanged: number;
+  reordered: boolean;
+  flags_dropped: number;
+}
+
+/** `commands::manuscript_update::UpdatedBook` */
+export interface UpdatedBook {
+  update: ManuscriptUpdate;
+  book: BookInfo;
+}

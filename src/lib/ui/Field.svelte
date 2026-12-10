@@ -50,7 +50,7 @@
       aria-invalid={error ? true : undefined}
       aria-describedby={describedBy}
       class="{control} {error ? 'border-danger' : 'border-rule'}"
-      onchange={() => onChange?.(value)}
+      oninput={(event) => onChange?.(event.currentTarget.value)}
     ></textarea>
   {:else}
     <input
@@ -63,7 +63,7 @@
       aria-invalid={error ? true : undefined}
       aria-describedby={describedBy}
       class="min-h-10 {control} {error ? 'border-danger' : 'border-rule'}"
-      onchange={() => onChange?.(value)}
+      oninput={(event) => onChange?.(event.currentTarget.value)}
     />
   {/if}
   {#if error}<p id="{fieldId}-error" class="text-sm text-danger">{error}</p>{/if}

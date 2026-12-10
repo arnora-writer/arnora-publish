@@ -3,7 +3,6 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/svelte";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { createAppState } from "$lib/app.svelte";
-import BookOverview from "./BookOverview.svelte";
 import ImportDialog from "./ImportDialog.svelte";
 import Library from "./Library.svelte";
 import { bookFixture, previewFixture, recentFixture } from "../../test/fixtures";
@@ -152,20 +151,5 @@ describe("ImportDialog", () => {
 
     app.importPath = "/books/broken.md";
     expect(await screen.findByText("Couldn't read the file")).toBeTruthy();
-  });
-});
-
-describe("BookOverview", () => {
-  it("shows the book, its source and contents, and closes it", async () => {
-    const app = createAppState();
-    const close = vi.spyOn(app, "closeBook").mockResolvedValue();
-    render(BookOverview, { app, info: bookFixture() });
-    expect(screen.getByRole("heading", { name: "The Lantern Ledger" })).toBeTruthy();
-    expect(screen.getByText("Mara Quill")).toBeTruthy();
-    expect(screen.getByText("Word document")).toBeTruthy();
-    expect(screen.getByText("From ledger.docx")).toBeTruthy();
-    expect(screen.getByText("The Lamp Room")).toBeTruthy();
-    await fireEvent.click(screen.getByRole("button", { name: "Close book" }));
-    expect(close).toHaveBeenCalled();
   });
 });

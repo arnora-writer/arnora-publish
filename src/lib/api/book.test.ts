@@ -1,7 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { baseName, bookApi, dirName, droppedNotes, manuscriptKind, suggestBookPath } from "./book";
-import { previewFixture } from "../../test/fixtures";
+import {
+  baseName,
+  bookApi,
+  dirName,
+  droppedNotes,
+  manuscriptKind,
+  suggestBookPath,
+  updateSummary,
+} from "./book";
+import { previewFixture, updateFixture } from "../../test/fixtures";
 
 const mockedInvoke = vi.mocked(invoke);
 
@@ -34,6 +42,35 @@ describe("bookApi", () => {
     const meta = { id: "b", title: "T" } as never;
     await bookApi.updateDetails(meta);
     expect(mockedInvoke).toHaveBeenLastCalledWith("update_book_details", { book: meta });
+    await bookApi.previewUpdate(null);
+    expect(mockedInvoke).toHaveBeenLastCalledWith("preview_manuscript_update", {
+      sourcePath: null,
+      options: null,
+    });
+    await bookApi.applyUpdate("/moved.docx");
+    expect(mockedInvoke).toHaveBeenLastCalledWith("update_manuscript", {
+      sourcePath: "/moved.docx",
+      options: null,
+    });
+  });
+});
+
+describe("updateSummary", () => {
+  it("counts each kind of change", () => {
+    expect(updateSummary(updateFixture())).toBe(
+      "1 chapter changed, 1 chapter added, 1 chapter removed, 2 chapters renamed."
+    );
+    expect(
+      updateSummary(
+        updateFixture({ added: 0, removed: 0, changed: 3, renamed: 0, reordered: true })
+      )
+    ).toBe("3 chapters changed, chapters reordered.");
+  });
+
+  it("says when there is nothing to do", () => {
+    expect(updateSummary(updateFixture({ added: 0, removed: 0, changed: 0, renamed: 0 }))).toBe(
+      "Nothing to update: the book already matches the manuscript."
+    );
   });
 });
 

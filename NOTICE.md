@@ -28,6 +28,10 @@ Carried over so far:
   binder parser and the RTF to HTML converter (from `parsers/scrivener.rs`), rebuilt to
   read a Scrivener project as a finished manuscript.
 
+- The Publish workspace screens written for Arnora Writer (book setup, matter, design,
+  page, preflight and the print and ebook previews), in `src/lib/workspace/`. They now
+  use this app's own UI kit (`src/lib/ui/`) instead of Kindling's Press components.
+
 Kindling's artwork, its Press design system and its app icons are **not** used. The
 Arnora mark and app icons in `static/arnora/` and `src-tauri/icons/` are original.
 
