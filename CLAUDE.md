@@ -43,7 +43,10 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
 - `src-tauri/src/commands/`: Tauri commands. `book.rs` makes, opens and closes book
   files (the open book lives in `state.rs`); `publish/` is the engine (Book IR,
   `print_layout.rs` + Typst PDF, `epub.rs`, `preflight.rs`, `cover_spec.rs`,
-  `platform.rs`). Every command must also be listed in `generate_handler!` in
+  `platform.rs`). `cover_build.rs` + `resources/typst/cover_build.typ` draw the
+  wraparound cover from `settings.cover` (art files reach Typst through
+  `typst_world::compile_with_files`); every measurement comes from `cover_spec.rs`.
+  Sample covers: `ARNORA_SAMPLE_DIR=dir cargo test --lib write_cover_samples -- --ignored`. Every command must also be listed in `generate_handler!` in
   `src-tauri/src/lib.rs`, or it fails only at runtime.
 - `src-tauri/src/parsers/`: manuscript readers. `docx/` reads `.docx` and Markdown,
   `scrivener/` reads Scrivener 3 projects (Draft folder only, honouring "Include in
