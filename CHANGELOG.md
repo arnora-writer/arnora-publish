@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.1] - 2026-12-11
+
+### Bug Fixes
+
+- The book header shows the whole title, and its buttons no longer squeeze until their
+  labels wrap or run off the window. Only Export all and Close book stay in the header;
+  Update Manuscript, Export All and Narrator's Manuscript (Cmd/Ctrl+Shift+N) are in the
+  File menu.
+- Close Book and Settings from the menu save the edit you just made before leaving the
+  book.
+
 ## [0.3.0] - 2026-12-11
 
 ### Features
