@@ -5,6 +5,7 @@
 //! Each command is a thin wrapper over a function that takes a `&Connection`,
 //! so the logic is tested without a Tauri runtime.
 
+pub mod cover_build;
 pub mod cover_spec;
 pub mod epub;
 pub mod epubcheck;
@@ -482,6 +483,47 @@ pub fn write_cover_spec(
     let open_errors = preflight::error_count(&print_pdf::preflight_for(&layout, inputs)?);
     let spec = cover_spec::for_layout(&layout, inputs)?;
     cover_spec::write(&spec, open_errors, path, timestamp)
+}
+
+/// The cover builder's preview: the wraparound cover with guides, about
+/// `width_px` wide (default 1200), and its preflight.
+#[tauri::command]
+pub async fn preview_cover(
+    edition_id: String,
+    width_px: Option<u32>,
+    state: State<'_, AppState>,
+) -> CmdResult<cover_build::CoverPreview> {
+    let inputs = print_inputs(&state, &edition_id)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let (spec, _) = preview::cover_facts(&inputs)?;
+        cover_build::preview(&spec, &inputs, width_px.unwrap_or(1200).min(4000))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Write the wraparound cover PDF to `path`. Cover preflight errors stop it.
+#[tauri::command]
+pub async fn export_cover(
+    edition_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> CmdResult<cover_build::CoverReport> {
+    let inputs = print_inputs(&state, &edition_id)?;
+    let timestamp = print_pdf::now_datetime();
+    tauri::async_runtime::spawn_blocking(move || write_cover(&inputs, &path, timestamp))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The work behind `export_cover`, without the app state.
+pub fn write_cover(
+    inputs: &print_layout::PrintInputs,
+    path: &str,
+    timestamp: typst::foundations::Datetime,
+) -> CmdResult<cover_build::CoverReport> {
+    let (spec, errors) = preview::cover_facts(inputs)?;
+    cover_build::write(&spec, inputs, errors, path, timestamp)
 }
 
 /// PNG previews of a print edition's pages (1-based; all when empty), at

@@ -150,6 +150,54 @@ pub struct EditionSettings {
     pub language: Option<String>,
     /// Ebook-only settings. Ignored by print editions.
     pub ebook: EbookSettings,
+    /// Print-only: the wraparound cover the cover builder makes.
+    pub cover: CoverSettings,
+}
+
+/// The wraparound print cover (`commands/publish/cover_build.rs`). Art comes
+/// from image files the author supplies; the app sets the back text and the
+/// spine, and never designs the front.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CoverSettings {
+    /// Front cover art (JPEG or PNG), placed over the front panel and its
+    /// bleed. Usually the ebook cover at print resolution.
+    pub front_image_path: Option<String>,
+    /// Optional back cover art, under the back text. `None` uses `background`.
+    pub back_image_path: Option<String>,
+    /// Back and spine colour, `#rrggbb`.
+    pub background: String,
+    /// Back and spine text colour, `#rrggbb`.
+    pub text_colour: String,
+    /// Back cover copy, plain text; a blank line starts a new paragraph.
+    pub blurb: String,
+    /// Put the title and author on the spine (when the page count allows).
+    pub spine_text: bool,
+    /// Spine title; `None` uses the edition's title.
+    pub spine_title: Option<String>,
+    /// Spine author; `None` uses the pen name.
+    pub spine_author: Option<String>,
+    /// A small imprint logo at the foot of the spine.
+    pub spine_logo_path: Option<String>,
+    /// An author photo at the foot of the back cover, beside the barcode.
+    pub author_photo_path: Option<String>,
+}
+
+impl Default for CoverSettings {
+    fn default() -> Self {
+        CoverSettings {
+            front_image_path: None,
+            back_image_path: None,
+            background: "#22262e".into(),
+            text_colour: "#f5f1ea".into(),
+            blurb: String::new(),
+            spine_text: true,
+            spine_title: None,
+            spine_author: None,
+            spine_logo_path: None,
+            author_photo_path: None,
+        }
+    }
 }
 
 /// Retail EPUB metadata and options, stored inside an edition's settings.

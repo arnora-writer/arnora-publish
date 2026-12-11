@@ -175,6 +175,8 @@ struct BookWorld {
     main: Source,
     data_id: FileId,
     data: Bytes,
+    /// Extra files by name, such as cover images (`compile_with_files`).
+    files: Vec<(FileId, Bytes)>,
 }
 
 impl World for BookWorld {
@@ -200,10 +202,13 @@ impl World for BookWorld {
 
     fn file(&self, id: FileId) -> FileResult<Bytes> {
         if id == self.data_id {
-            Ok(self.data.clone())
-        } else {
-            Err(FileError::AccessDenied)
+            return Ok(self.data.clone());
         }
+        self.files
+            .iter()
+            .find(|(f, _)| *f == id)
+            .map(|(_, bytes)| bytes.clone())
+            .ok_or(FileError::AccessDenied)
     }
 
     fn font(&self, index: usize) -> Option<Font> {
@@ -237,10 +242,24 @@ fn describe(world: &BookWorld, diag: &SourceDiagnostic) -> String {
 
 /// Compile `source` with `data` served as `book.json`.
 pub fn compile_source(source: &str, data: Vec<u8>) -> Result<Compiled, String> {
+    compile_with_files(source, data, Vec::new())
+}
+
+/// Compile `source` with `data` as `book.json` and each `(name, bytes)` in
+/// `files` served under that name, and nothing else (cover images).
+pub fn compile_with_files(
+    source: &str,
+    data: Vec<u8>,
+    files: Vec<(&str, Vec<u8>)>,
+) -> Result<Compiled, String> {
     let world = BookWorld {
         main: Source::new(file_id("main.typ"), source.to_string()),
         data_id: file_id("book.json"),
         data: Bytes::new(data),
+        files: files
+            .into_iter()
+            .map(|(name, bytes)| (file_id(name), Bytes::new(bytes)))
+            .collect(),
     };
     let Warned { output, warnings } = typst::compile::<PagedDocument>(&world);
     let warnings = warnings.iter().map(|w| describe(&world, w)).collect();

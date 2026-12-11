@@ -6,8 +6,8 @@
 //! errors is reported and the rest still export. Files with the same names
 //! are replaced, as a re-export expects.
 
+use super::{cover_build, print_layout::PrintInputs, write_cover, write_cover_spec};
 use super::{epub, epubcheck, print_pdf, write_ebook};
-use super::{print_layout::PrintInputs, write_cover_spec};
 use crate::db::publish::{self as pdb, Edition, EditionKind};
 use rusqlite::Connection;
 use serde::Serialize;
@@ -182,6 +182,15 @@ fn export_print(
     ) {
         Ok(r) => out.files.extend([r.pdf_path, r.markdown_path]),
         Err(e) => out.error = Some(format!("The cover spec wasn't written: {e}")),
+    }
+    if cover_build::wanted(&inputs.edition.settings.cover) {
+        match write_cover(inputs, &path_in(folder, stem, " - Cover.pdf"), timestamp) {
+            Ok(r) => {
+                out.warnings += r.preflight.len();
+                out.files.push(r.path);
+            }
+            Err(e) => out.error = Some(format!("The cover wasn't written: {e}")),
+        }
     }
 }
 
