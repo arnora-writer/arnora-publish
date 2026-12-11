@@ -20,6 +20,11 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async () => () => {}),
 }));
 
+vi.mock("@tauri-apps/api/window", () => {
+  const win = { setFullscreen: vi.fn(async () => {}) };
+  return { getCurrentWindow: vi.fn(() => win) };
+});
+
 vi.mock("@tauri-apps/api/webview", () => ({
   getCurrentWebview: vi.fn(() => ({
     onDragDropEvent: vi.fn(async () => () => {}),

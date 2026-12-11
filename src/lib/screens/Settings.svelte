@@ -251,7 +251,9 @@
         </div>
       {/if}
       {#if writer.path}
-        <p class="text-xs break-all text-ink-muted">Looking at {writer.path}</p>
+        <p class="text-xs break-all text-ink-muted" data-testid="writer-path">
+          Arnora Writer's own data file (read only, never changed): {writer.path}
+        </p>
       {/if}
     {/if}
   </section>
