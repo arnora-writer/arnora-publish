@@ -49,6 +49,7 @@
   import CoverPreviewPane from "./CoverPreviewPane.svelte";
   import PrintPreviewPane from "./PrintPreviewPane.svelte";
   import EbookPreviewPane from "./EbookPreviewPane.svelte";
+  import { setFullScreen } from "$lib/fullScreen";
   import PreflightPanel from "./PreflightPanel.svelte";
 
   let { app, info }: { app: AppState; info: BookInfo } = $props();
@@ -407,6 +408,32 @@
     }
   }
 
+  // The preview can fill the window, and then the screen.
+  let expanded = $state(false);
+  let fullScreen = $state(false);
+
+  async function toggleFullScreen() {
+    const next = !fullScreen;
+    try {
+      await setFullScreen(next);
+      fullScreen = next;
+    } catch (error) {
+      fail(`Couldn't change full screen: ${error}`);
+    }
+  }
+
+  function collapsePreview() {
+    if (fullScreen) void toggleFullScreen();
+    expanded = false;
+  }
+
+  function onKeydown(event: { key: string; preventDefault(): void }) {
+    if (event.key !== "Escape" || !expanded) return;
+    if (document.querySelector("dialog[open]")) return;
+    event.preventDefault();
+    collapsePreview();
+  }
+
   function openNarration() {
     if (!edition) return;
     saveEdition.flush();
@@ -439,6 +466,8 @@
   const coverBlocking = $derived(errorCount(coverPreview?.preflight ?? []));
   const savedPath = $derived(print ? report?.path : epubReport?.path);
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div
   aria-labelledby="publish-workspace-title"
@@ -633,7 +662,7 @@
         {/key}
       </section>
 
-      <section class="pw-preview" aria-label="Preview">
+      <section class="pw-preview" class:pw-expanded={expanded} aria-label="Preview">
         <header class="pw-preview-head">
           <span class="pw-label">Preview</span>
           {#if coverMode}
@@ -647,6 +676,16 @@
                   : ""}{/if}
             </span>
           {/if}
+          <div class="pw-preview-actions">
+            {#if expanded}
+              <Button variant="secondary" onclick={toggleFullScreen}
+                >{fullScreen ? "Exit full screen" : "Full screen"}</Button
+              >
+              <Button variant="ghost" onclick={collapsePreview}>Back to editing</Button>
+            {:else}
+              <Button variant="ghost" onclick={() => (expanded = true)}>Expand preview</Button>
+            {/if}
+          </div>
         </header>
         {#if coverMode}
           <CoverPreviewPane
@@ -680,7 +719,7 @@
           />
         {/if}
 
-        <footer class="pw-report">
+        <footer class="pw-report" hidden={expanded}>
           {#if coverMode ? !coverError : !previewError}
             <PreflightPanel
               {issues}
@@ -1031,6 +1070,22 @@
     min-height: 0;
     background: var(--color-surface-sunken);
     border-left: var(--border-hair);
+  }
+  /* Expanded: the preview covers the whole window. */
+  .pw-preview.pw-expanded {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-overlay);
+    border-left: 0;
+  }
+  .pw-preview-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2xs);
+    margin-left: auto;
+  }
+  .pw-preview-actions :global(button) {
+    white-space: nowrap;
   }
   .pw-preview-head {
     flex: none;

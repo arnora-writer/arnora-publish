@@ -107,6 +107,10 @@ The sections on the left:
 The preview on the right shows the pages as they will print, or the ebook as a reader
 shows it.
 
+**Expand preview** (top right of the preview) lets it fill the window, without the
+settings beside it, so the pages show larger. **Full screen** then fills the whole
+screen. **Back to editing**, or the Esc key, returns to the usual view.
+
 ## 4. Check, then export
 
 **Preflight** lists anything a platform would reject (errors) or that you should look
@@ -231,7 +235,9 @@ Open **Settings** from the library, or with **Settings…** in the menu (Cmd/Ctr
   edition there still uses it.
 - **Import from Arnora Writer**: if you used Arnora Writer, this brings over your own
   presets and pen-name profiles once. Arnora Writer's files are only read, never
-  changed. If its data is somewhere unusual, choose its `kindling.db` file.
+  changed. If its data is somewhere unusual, choose its `kindling.db` file (Arnora
+  Writer kept the file name of the app it grew from; Arnora Publish's own data is in
+  `library.sqlite` and in your book files).
 
 ## 8. Help and new versions
 

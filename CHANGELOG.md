@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Features
+
+- **Expand preview** lets the book preview fill the window, and **Full screen** the
+  whole screen. Esc returns to editing.
+
+### Bug Fixes
+
+- Settings now says plainly that the `kindling.db` file it shows is Arnora Writer's own
+  data, which is only read during the import.
+
 ## [0.3.1] - 2026-12-11
 
 ### Bug Fixes

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import Workspace from "./Workspace.svelte";
 import { createAppState } from "$lib/app.svelte";
 import { bookFixture } from "../../test/fixtures";
@@ -332,6 +333,45 @@ describe("Workspace", { timeout: 20000 }, () => {
     ).toEqual(["Export all…", "Close book", "+ Add edition"]);
     expect(screen.queryByRole("button", { name: "Narrator's manuscript…" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Update manuscript…" })).toBeNull();
+  });
+
+  it("expands the preview to the window and to full screen, and back", async () => {
+    await mount();
+    const preview = screen.getByRole("region", { name: "Preview" });
+    await fireEvent.click(screen.getByRole("button", { name: "Expand preview" }));
+    expect(preview.classList.contains("pw-expanded")).toBe(true);
+    const setFullscreen = vi.mocked(getCurrentWindow().setFullscreen);
+    setFullscreen.mockClear();
+    await fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    await screen.findByRole("button", { name: "Exit full screen" });
+    expect(setFullscreen).toHaveBeenLastCalledWith(true);
+    // Escape leaves full screen and the expanded view together.
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(setFullscreen).toHaveBeenLastCalledWith(false));
+    expect(preview.classList.contains("pw-expanded")).toBe(false);
+    // Other keys, or Escape when not expanded, do nothing.
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await fireEvent.click(screen.getByRole("button", { name: "Expand preview" }));
+    await fireEvent.keyDown(window, { key: "a" });
+    expect(preview.classList.contains("pw-expanded")).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "Back to editing" }));
+    expect(preview.classList.contains("pw-expanded")).toBe(false);
+    expect(setFullscreen).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the preview expanded when Escape closes a dialog, and reports a full screen error", async () => {
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: "Expand preview" }));
+    const dialog = document.createElement("dialog");
+    dialog.setAttribute("open", "");
+    document.body.append(dialog);
+    await fireEvent.keyDown(window, { key: "Escape" });
+    const preview = screen.getByRole("region", { name: "Preview" });
+    expect(preview.classList.contains("pw-expanded")).toBe(true);
+    dialog.remove();
+    vi.mocked(getCurrentWindow().setFullscreen).mockRejectedValueOnce("not allowed");
+    await fireEvent.click(screen.getByRole("button", { name: "Full screen" }));
+    expect(await screen.findByText("Couldn't change full screen: not allowed")).toBeTruthy();
   });
 
   it("adds, switches and deletes editions", async () => {

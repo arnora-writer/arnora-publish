@@ -130,7 +130,11 @@ describe("Settings", () => {
     expect((await screen.findByTestId("writer-status")).textContent).toContain(
       "Found 2 presets and 1 pen name to bring over."
     );
-    expect(screen.getByText(/Looking at \/data\/com.arnorawriter.app/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Arnora Writer's own data file \(read only, never changed\): \/data\/com.arnorawriter.app/
+      )
+    ).toBeTruthy();
 
     handlers.arnora_writer_status = () => ({
       path: "/data/com.arnorawriter.app/kindling.db",

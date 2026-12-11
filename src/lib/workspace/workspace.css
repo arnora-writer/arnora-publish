@@ -35,6 +35,7 @@
   --shadow-prose: 0 1px 3px rgb(0 0 0 / 0.18), 0 6px 16px rgb(0 0 0 / 0.08);
   --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.18);
   --z-popover: 20;
+  --z-overlay: 30;
 }
 
 .workspace .ws-help {
