@@ -353,7 +353,9 @@ fn parse_picture(group: RtfSkippedGroup, text: &str) -> Option<RtfPicture> {
                 .find("89504e470d0a1a0a")
                 .or_else(|| hex.find("ffd8ff"))?;
             let bytes: Vec<u8> = hex.as_bytes()[start..]
-                .chunks_exact(2)
+                .as_chunks::<2>()
+                .0
+                .iter()
                 .filter_map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
                 .collect();
             let scale = control_param(pict, "picscalex").unwrap_or(100) as f32 / 100.0;

@@ -409,10 +409,10 @@ fn raster_has_colour(kind: &ImageKind) -> bool {
         return false;
     }
     let rgb = image.to_rgb8();
-    let pixels = rgb.as_raw().chunks_exact(3);
+    let (pixels, _) = rgb.as_raw().as_chunks::<3>();
     // Look at up to about 250,000 pixels, evenly spread.
     let step = (pixels.len() / 250_000).max(1);
-    pixels.step_by(step).any(|p| {
+    pixels.iter().step_by(step).any(|p| {
         let (r, g, b) = (p[0] as i16, p[1] as i16, p[2] as i16);
         (r - g).abs() > 8 || (g - b).abs() > 8 || (r - b).abs() > 8
     })
