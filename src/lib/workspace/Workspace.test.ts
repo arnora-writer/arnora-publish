@@ -229,9 +229,9 @@ function renderWorkspace() {
 }
 
 async function mount() {
-  const { onClose } = renderWorkspace();
+  const { app, onClose } = renderWorkspace();
   await screen.findByRole("tab", { name: /KDP Paperback/ });
-  return { onClose };
+  return { app, onClose };
 }
 
 async function openSection(name: RegExp) {
@@ -321,23 +321,17 @@ describe("Workspace", { timeout: 20000 }, () => {
     expect(screen.queryByText(/disk full/)).toBeNull();
   });
 
-  it("groups the header actions so every label stays whole", async () => {
+  it("keeps the header to the title, Export all and Close book", async () => {
     await mount();
-    const files = await screen.findByRole("group", { name: "Book files" });
+    await screen.findByRole("tab", { name: /KDP Paperback/ });
+    const header = document.querySelector<HTMLElement>("header.pw-appbar")!;
     expect(
-      within(files)
+      within(header)
         .getAllByRole("button")
         .map((b) => b.textContent)
-    ).toEqual(["Update manuscript…", "Narrator's manuscript…", "Export all…"]);
-    const appGroup = screen.getByRole("group", { name: "App" });
-    expect(
-      within(appGroup)
-        .getAllByRole("button")
-        .map((b) => b.textContent)
-    ).toEqual(["Settings", "Close book"]);
-    // A long title is cut with an ellipsis, so the full title is in its tooltip.
-    const title = screen.getByRole("heading", { level: 1 });
-    expect(title.getAttribute("title")).toBe(title.textContent);
+    ).toEqual(["Export all…", "Close book", "+ Add edition"]);
+    expect(screen.queryByRole("button", { name: "Narrator's manuscript…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Update manuscript…" })).toBeNull();
   });
 
   it("adds, switches and deletes editions", async () => {
@@ -1207,8 +1201,9 @@ describe("Workspace: export all and settings", { timeout: 20000 }, () => {
   });
 
   it("saves the narrator's manuscript", async () => {
-    await mount();
-    await fireEvent.click(screen.getByRole("button", { name: "Narrator's manuscript…" }));
+    const { app } = await mount();
+    app.requestWorkspace({ kind: "narration" });
+    await screen.findByRole("button", { name: "Choose a folder and save…" });
     vi.mocked(open).mockResolvedValueOnce(null);
     await fireEvent.click(screen.getByRole("button", { name: "Choose a folder and save…" }));
     expect(called("export_narration")).toHaveLength(0);
@@ -1262,11 +1257,29 @@ describe("Workspace: export all and settings", { timeout: 20000 }, () => {
     expect(await screen.findByText("Couldn't export the editions: Disk full")).toBeTruthy();
   });
 
-  it("opens Settings", async () => {
+  it("saves pending edits, then opens Settings or closes the book from the menu", async () => {
     const { app } = renderWorkspace();
     await screen.findByRole("tab", { name: /KDP Paperback/ });
-    await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(app.screen).toBe("settings");
+    await fireEvent.input(screen.getByLabelText("Subtitle"), { target: { value: "S" } });
+    app.requestWorkspace({ kind: "settings" });
+    await waitFor(() => expect(app.screen).toBe("settings"));
+    expect(called("update_edition")).toHaveLength(1);
+  });
+
+  it("closes the book when the menu asks", async () => {
+    const { app } = renderWorkspace();
+    await screen.findByRole("tab", { name: /KDP Paperback/ });
+    app.requestWorkspace({ kind: "close" });
+    await waitFor(() => expect(app.closeBook).toHaveBeenCalledTimes(1));
+  });
+
+  it("ignores a narration request with no edition", async () => {
+    editions = [];
+    const { app } = renderWorkspace();
+    await screen.findByText("Choose your first edition");
+    app.requestWorkspace({ kind: "narration" });
+    await waitFor(() => expect(app.workspaceRequest).toBeNull());
+    expect(screen.queryByText("Narrator's manuscript")).toBeNull();
   });
 
   it("runs Export all and Update manuscript when the menu or a drop asks", async () => {

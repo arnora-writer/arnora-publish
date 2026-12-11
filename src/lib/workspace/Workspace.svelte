@@ -58,15 +58,17 @@
   let updating = $state(false);
   let updateFrom = $state<string | null>(null);
 
-  // Update manuscript and Export all, asked for from the menu or a drop.
+  // Book actions asked for from the menu or a drop.
   $effect(() => {
     const request = app.workspaceRequest;
     if (!request) return;
     untrack(() => {
       app.workspaceRequest = null;
-      if (request.kind === "exportAll") {
-        void exportAll();
-      } else {
+      if (request.kind === "exportAll") void exportAll();
+      else if (request.kind === "narration") openNarration();
+      else if (request.kind === "settings") openSettings();
+      else if (request.kind === "close") close();
+      else {
         updateFrom = request.path;
         updating = true;
       }
@@ -405,6 +407,12 @@
     }
   }
 
+  function openNarration() {
+    if (!edition) return;
+    saveEdition.flush();
+    showNarration = true;
+  }
+
   function openSettings() {
     saveEdition.flush();
     app.openSettings();
@@ -441,38 +449,14 @@
   <header class="pw-appbar">
     <div class="pw-appbar-row">
       <div class="pw-title">
-        <h1 id="publish-workspace-title" title={bookTitle}>{bookTitle}</h1>
+        <h1 id="publish-workspace-title">{bookTitle}</h1>
         <span class="pw-meta">{info.book.author ?? "No author yet"}</span>
       </div>
       <div class="pw-appbar-actions">
-        <div class="pw-action-group" role="group" aria-label="Book files">
-          {#if info.source}
-            <Button
-              variant="secondary"
-              disabled={exporting}
-              onclick={() => {
-                updateFrom = null;
-                updating = true;
-              }}>Update manuscript…</Button
-            >
-          {/if}
-          {#if editions.length}
-            <Button
-              variant="secondary"
-              disabled={exporting || !edition}
-              onclick={() => {
-                saveEdition.flush();
-                showNarration = true;
-              }}>Narrator's manuscript…</Button
-            >
-            <Button variant="secondary" disabled={exporting} onclick={exportAll}>Export all…</Button
-            >
-          {/if}
-        </div>
-        <div class="pw-action-group" role="group" aria-label="App">
-          <Button variant="ghost" disabled={exporting} onclick={openSettings}>Settings</Button>
-          <Button variant="ghost" disabled={exporting} onclick={close}>Close book</Button>
-        </div>
+        {#if editions.length}
+          <Button variant="secondary" disabled={exporting} onclick={exportAll}>Export all…</Button>
+        {/if}
+        <Button variant="ghost" disabled={exporting} onclick={close}>Close book</Button>
       </div>
     </div>
     {#if editions.length}
@@ -871,8 +855,8 @@
     padding: var(--space-xs) var(--space-m) 0;
     border-bottom: var(--border-hair);
   }
-  /* Title on the left, actions on the right; the actions drop below the
-     title when the window is too narrow, and every label stays on one line. */
+  /* The whole title on the left, wrapping if it must; Export all and Close
+     book on the right. The other book actions live in the File menu. */
   .pw-appbar-row {
     display: flex;
     flex-wrap: wrap;
@@ -882,21 +866,14 @@
   }
   .pw-title {
     display: grid;
-    flex: 1 1 240px;
+    flex: 1 1 320px;
     min-width: 0;
   }
   .pw-title h1 {
     margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
     font: 550 var(--text-h3) / var(--leading-tight) var(--font-display);
     letter-spacing: var(--tracking-tight);
-  }
-  .pw-title .pw-meta {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .pw-appbar-actions {
     display: flex;
@@ -905,22 +882,6 @@
     justify-content: flex-end;
     gap: var(--space-xs);
     margin-left: auto;
-  }
-  .pw-action-group {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2xs);
-  }
-  .pw-action-group + .pw-action-group {
-    padding-left: var(--space-xs);
-    border-left: var(--border-hair);
-  }
-  @media (max-width: 760px) {
-    .pw-action-group + .pw-action-group {
-      padding-left: 0;
-      border-left: 0;
-    }
   }
   .pw-appbar-actions :global(button) {
     flex: none;

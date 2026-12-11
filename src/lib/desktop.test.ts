@@ -42,6 +42,25 @@ describe("desktop: menu", () => {
     expect(app.screen).toBe("settings");
   });
 
+  it("lets an open workspace close the book or open Settings, so it saves first", () => {
+    const app = createAppState();
+    const closeBook = vi.spyOn(app, "closeBook").mockResolvedValue();
+    app.book = bookFixture();
+    handleMenu(app, "settings");
+    expect(app.workspaceRequest).toEqual({ kind: "settings" });
+    app.workspaceRequest = null;
+    handleMenu(app, "close_book");
+    expect(app.workspaceRequest).toEqual({ kind: "close" });
+    expect(closeBook).not.toHaveBeenCalled();
+    // From Settings the workspace is gone and has saved already.
+    app.workspaceRequest = null;
+    app.openSettings();
+    handleMenu(app, "close_book");
+    expect(closeBook).toHaveBeenCalledTimes(1);
+    handleMenu(app, "settings");
+    expect(app.workspaceRequest).toBeNull();
+  });
+
   it("asks the workspace for Update manuscript and Export all, only with a book", () => {
     const app = createAppState();
     handleMenu(app, "export_all");
@@ -53,6 +72,8 @@ describe("desktop: menu", () => {
     expect(app.screen).toBe("main");
     handleMenu(app, "update_manuscript");
     expect(app.workspaceRequest).toEqual({ kind: "update", path: null });
+    handleMenu(app, "narration");
+    expect(app.workspaceRequest).toEqual({ kind: "narration" });
   });
 });
 
