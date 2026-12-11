@@ -6,6 +6,8 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  CoverPreview,
+  CoverReport,
   CoverSpecReport,
   Edition,
   EditionKind,
@@ -56,6 +58,10 @@ export const publishApi = {
     invoke<PrintReport>("export_print_pdf", { editionId, path }),
   exportCoverSpec: (editionId: string, path: string) =>
     invoke<CoverSpecReport>("export_cover_spec", { editionId, path }),
+  previewCover: (editionId: string, widthPx: number) =>
+    invoke<CoverPreview>("preview_cover", { editionId, widthPx }),
+  exportCover: (editionId: string, path: string) =>
+    invoke<CoverReport>("export_cover", { editionId, path }),
 
   previewEpubEdition: (editionId: string) =>
     invoke<EpubPreview>("preview_epub_edition", { editionId }),
