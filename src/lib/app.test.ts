@@ -218,4 +218,24 @@ describe("app settings", () => {
       defaultPath: "/library/The Lantern Ledger.arnorabook",
     });
   });
+
+  it("refreshes the menu with the recent list and logs a failure", async () => {
+    backend({ list_recent_books: () => [], refresh_menu: () => Promise.reject("no menu") });
+    const app = createAppState();
+    await app.refreshRecent();
+    expect(mockedInvoke).toHaveBeenCalledWith("refresh_menu");
+    expect(console.error).toHaveBeenCalledWith("refresh_menu failed", "no menu");
+  });
+
+  it("previews a manuscript from a path and only asks an open workspace for work", () => {
+    const app = createAppState();
+    app.error = "old";
+    app.openSettings();
+    app.importFrom("/m/draft.docx");
+    expect(app.importPath).toBe("/m/draft.docx");
+    expect(app.error).toBe("");
+    expect(app.screen).toBe("main");
+    app.requestWorkspace({ kind: "exportAll" });
+    expect(app.workspaceRequest).toBeNull();
+  });
 });

@@ -6,8 +6,8 @@
 //! errors is reported and the rest still export. Files with the same names
 //! are replaced, as a re-export expects.
 
-use super::{build_epub_package, epub, epub_preflight, epubcheck, preflight, print_pdf};
-use super::{print_layout::PrintInputs, validate_into, write_cover_spec, EpubReport};
+use super::{epub, epubcheck, print_pdf, write_ebook};
+use super::{print_layout::PrintInputs, write_cover_spec};
 use crate::db::publish::{self as pdb, Edition, EditionKind};
 use rusqlite::Connection;
 use serde::Serialize;
@@ -194,32 +194,16 @@ fn export_ebook(
     tool: Option<epubcheck::Tool>,
     out: &mut EditionExport,
 ) -> Option<String> {
-    let pkg = match build_epub_package(inputs, modified) {
-        Ok(pkg) => pkg,
+    let path = path_in(folder, stem, ".epub");
+    let report = match write_ebook(inputs, modified, &path, tool) {
+        Ok(report) => report,
         Err(e) => {
             out.error = Some(e);
             return None;
         }
     };
-    let issues = epub_preflight(inputs, &pkg);
-    if let Some(message) = preflight::blocking_message(&issues) {
-        out.error = Some(message);
-        return None;
-    }
-    let path = path_in(folder, stem, ".epub");
-    if let Err(e) = epub::write_epub(&pkg, &path) {
-        out.error = Some(e);
-        return None;
-    }
-    let mut report = EpubReport {
-        path,
-        document_count: pkg.docs.len(),
-        warnings: pkg.warnings,
-        epubcheck: None,
-        epubcheck_hint: None,
-    };
-    validate_into(&mut report, tool);
     out.files.push(report.path);
+    out.files.extend(report.kobo_path);
     out.warnings = report.warnings.len();
     out.epubcheck_passed = report.epubcheck.as_ref().map(|r| r.passed());
     report.epubcheck_hint

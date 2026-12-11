@@ -175,6 +175,7 @@ fn report_for(path: &str) -> EpubReport {
         warnings: vec!["No cover image.".into()],
         epubcheck: None,
         epubcheck_hint: None,
+        kobo_path: None,
     }
 }
 

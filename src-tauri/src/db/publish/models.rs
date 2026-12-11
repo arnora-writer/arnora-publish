@@ -171,6 +171,11 @@ pub struct EbookSettings {
     pub accessibility_summary: Option<String>,
     /// The store this EPUB is tuned for: its checks and small package tweaks.
     pub store: Store,
+    /// A print edition of the same book whose page numbers go into the
+    /// EPUB's page list (Apple Books shows them). `None` leaves them out.
+    pub page_numbers_from: Option<Uuid>,
+    /// Also write a Kobo sideload copy (`.kepub.epub`) beside the EPUB.
+    pub kobo_copy: bool,
 }
 
 /// Ebook stores with their own profile in `resources/stores/`.

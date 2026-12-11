@@ -31,6 +31,8 @@ export const bookApi = {
     invoke<ManuscriptUpdate>("preview_manuscript_update", { sourcePath, options: null }),
   applyUpdate: (sourcePath: string | null) =>
     invoke<UpdatedBook>("update_manuscript", { sourcePath, options: null }),
+  /** Rebuild the app menu (Open Recent, and the items that need a book). */
+  refreshMenu: () => invoke<void>("refresh_menu"),
 };
 
 /** One-line summary of an update, such as "2 chapters changed, 1 added". */

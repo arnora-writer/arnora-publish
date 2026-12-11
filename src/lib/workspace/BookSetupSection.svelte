@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Button, Field, Select } from "$lib/ui";
+  import { Button, Checkbox, Field, Select } from "$lib/ui";
   import { open } from "@tauri-apps/plugin-dialog";
   import type { EbookSettings, Edition, PenNameProfile, Store } from "./types";
   import {
@@ -17,6 +17,7 @@
     edition,
     profiles,
     bookTitle,
+    printEditions = [],
     onChange,
     onProfilesChanged,
     onError,
@@ -24,6 +25,8 @@
     edition: Edition;
     profiles: PenNameProfile[];
     bookTitle: string;
+    /** The book's print editions, for an ebook's print page numbers. */
+    printEditions?: Edition[];
     onChange: (patch: Partial<Edition>) => void;
     onProfilesChanged: (profiles: PenNameProfile[], selectId?: string | null) => void;
     onError: (message: string) => void;
@@ -46,6 +49,10 @@
   }
 
   const ebook = $derived(ebookSettings(edition));
+  const pageSourceOptions = $derived([
+    { value: "", label: "None" },
+    ...printEditions.map((e) => ({ value: e.id, label: e.name })),
+  ]);
 
   function setEbook(patch: Partial<EbookSettings>) {
     onChange({ settings: { ...edition.settings, ebook: { ...ebook, ...patch } } });
@@ -136,6 +143,21 @@
       options={STORES.map((s) => ({ value: s.value, label: s.label }))}
       helper={storeInfo(ebook.store).help}
       onChange={(value) => setEbook({ store: value as Store })}
+    />
+    <Select
+      label="Print page numbers from"
+      value={ebook.page_numbers_from ?? ""}
+      options={pageSourceOptions}
+      helper={printEditions.length
+        ? "Readers can match pages with this print edition (Apple Books shows them). Added when you export."
+        : "Add a print edition to put its page numbers in the EPUB."}
+      onChange={(value) => setEbook({ page_numbers_from: value || null })}
+    />
+    <Checkbox
+      label="Also save a Kobo sideload copy (.kepub.epub)"
+      checked={ebook.kobo_copy ?? false}
+      helper="For copying straight onto a Kobo reader. Upload the ordinary .epub to the Kobo store."
+      onChange={(checked) => setEbook({ kobo_copy: checked })}
     />
   </div>
 

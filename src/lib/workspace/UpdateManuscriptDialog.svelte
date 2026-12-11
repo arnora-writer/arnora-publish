@@ -8,7 +8,14 @@
     open = $bindable(false),
     info,
     onUpdated,
-  }: { open?: boolean; info: BookInfo; onUpdated: (book: BookInfo) => void } = $props();
+    fromPath = null,
+  }: {
+    open?: boolean;
+    info: BookInfo;
+    onUpdated: (book: BookInfo) => void;
+    /** A manuscript to read instead of the stored source (a dropped file). */
+    fromPath?: string | null;
+  } = $props();
 
   let update = $state<ManuscriptUpdate | null>(null);
   let sourcePath = $state<string | null>(null);
@@ -18,7 +25,7 @@
   let done = $state("");
 
   $effect(() => {
-    if (open) void check(null);
+    if (open) void check(fromPath);
   });
 
   async function check(path: string | null) {

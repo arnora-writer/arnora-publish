@@ -462,6 +462,8 @@ export const DEFAULT_EBOOK: EbookSettings = {
   embed_fonts: false,
   accessibility_summary: null,
   store: "generic",
+  page_numbers_from: null,
+  kobo_copy: false,
 };
 
 export interface StoreInfo {

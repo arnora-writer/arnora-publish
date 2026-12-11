@@ -1,6 +1,22 @@
 # Changelog
 
-## [0.1.0] - unreleased
+## [0.2.0] - unreleased
+
+### Features
+
+- An app menu: New Book from Manuscript, Open Book, Open Recent, Update Manuscript,
+  Export All and Close Book, with keyboard shortcuts, plus Edit, Window and Help menus.
+- Drag a book or a manuscript onto the window to open it, start a new book, or update
+  the open book from it.
+- Help menu links to the user guide, the release notes and the latest release, opened
+  in your browser. The app itself still never goes online.
+- EPUBs can carry a print edition's page numbers (a page list, which Apple Books
+  shows), and say which print ISBN they come from.
+- An optional Kobo sideload copy (`.kepub.epub`) beside the EPUB.
+- EPUBs repeat their landmarks in an EPUB 2 guide, so stores and readers that still
+  read it (Google Play Books for its sample) start at the first chapter.
+
+## [0.1.0] - 2026-12-10
 
 The first release of Arnora Publish, the standalone successor to the Arnora Writer
 publishing tools.

@@ -122,6 +122,7 @@ const handlers: Record<string, Handler> = {
     warnings: ["No cover image. KDP takes the cover separately."],
     epubcheck: { version: "5.4.0", fatal: 0, errors: 0, warnings: 0, messages: [] },
     epubcheckHint: null,
+    koboPath: null,
   }),
   export_print_pdf: ({ path }) => ({
     path,
@@ -915,6 +916,48 @@ describe("Workspace", { timeout: 20000 }, () => {
     expect(saved().settings.ebook?.embed_fonts).toBe(true);
   });
 
+  it("takes print page numbers from a print edition and asks for a Kobo copy", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    editions = [
+      edition({ name: "Ebook", kind: "epub", trim_size: null, paper: null }),
+      edition({ id: "ed-2", name: "KDP Paperback" }),
+    ];
+    renderWorkspace();
+    await screen.findByRole("tab", { name: /Ebook/ });
+    const saved = () => lastOf(called("update_edition"))![1].edition as Edition;
+    await fireEvent.change(screen.getByLabelText("Print page numbers from"), {
+      target: { value: "ed-2" },
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(saved().settings.ebook?.page_numbers_from).toBe("ed-2");
+    await fireEvent.change(screen.getByLabelText("Print page numbers from"), {
+      target: { value: "" },
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(saved().settings.ebook?.page_numbers_from).toBeNull();
+    await fireEvent.click(screen.getByLabelText("Also save a Kobo sideload copy (.kepub.epub)"));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(saved().settings.ebook?.kobo_copy).toBe(true);
+  });
+
+  it("says where the Kobo copy went", async () => {
+    vi.mocked(save).mockResolvedValue("/books/ledger.epub");
+    overrides.export_epub = ({ path }) => ({
+      path,
+      documentCount: 3,
+      warnings: [],
+      epubcheck: null,
+      epubcheckHint: null,
+      koboPath: "/books/ledger.kepub.epub",
+    });
+    await mountEbook();
+    expect(screen.getByText(/Add a print edition to put its page numbers/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: /Export EPUB/ }));
+    expect((await screen.findByTestId("kobo-copy")).textContent).toContain(
+      "/books/ledger.kepub.epub"
+    );
+  });
+
   it("saves pending edits before closing the book", async () => {
     const { onClose } = await mount();
     await fireEvent.input(screen.getByLabelText("Subtitle"), { target: { value: "S" } });
@@ -977,5 +1020,21 @@ describe("Workspace: export all and settings", { timeout: 20000 }, () => {
     await screen.findByRole("tab", { name: /KDP Paperback/ });
     await fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(app.screen).toBe("settings");
+  });
+
+  it("runs Export all and Update manuscript when the menu or a drop asks", async () => {
+    const { app } = renderWorkspace();
+    await screen.findByRole("tab", { name: /KDP Paperback/ });
+    overrides.export_all_editions = (a) => allReport(a.folder as string);
+    vi.mocked(open).mockResolvedValueOnce("/out");
+    app.requestWorkspace({ kind: "exportAll" });
+    await screen.findByTestId("export-all");
+    expect(app.workspaceRequest).toBeNull();
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
+
+    overrides.preview_manuscript_update = () => Promise.reject("not read");
+    app.requestWorkspace({ kind: "update", path: "/m/new.docx" });
+    await screen.findByText("not read");
+    expect(lastOf(called("preview_manuscript_update"))![1].sourcePath).toBe("/m/new.docx");
   });
 });

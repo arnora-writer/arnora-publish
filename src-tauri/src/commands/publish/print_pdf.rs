@@ -87,6 +87,7 @@ pub fn gather_edition(
         matter,
         trim_in,
         year,
+        page_source: None,
     })
 }
 

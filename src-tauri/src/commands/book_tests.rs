@@ -260,6 +260,7 @@ fn write_book_file_samples() {
             let extras = epub::Extras {
                 cover: Some(cover.clone()),
                 ornament_png: None,
+                ..Default::default()
             };
             let pkg = epub::build_package(&inputs, extras, "2026-12-10T12:00:00Z").unwrap();
             let suffix = match store {
