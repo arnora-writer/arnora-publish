@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     chrono::Utc::now().to_rfc3339()
 }
 
@@ -318,6 +318,8 @@ pub enum MatterKind {
     Epigraph,
     Contents,
     AlsoBy,
+    /// The other books in the book's series, in reading order.
+    AlsoInSeries,
     Acknowledgments,
     AboutAuthor,
     Newsletter,
@@ -332,6 +334,7 @@ text_enum!(MatterKind {
     Epigraph => "epigraph",
     Contents => "contents",
     AlsoBy => "also-by",
+    AlsoInSeries => "also-in-series",
     Acknowledgments => "acknowledgments",
     AboutAuthor => "about-author",
     Newsletter => "newsletter",
@@ -342,9 +345,10 @@ impl MatterKind {
     /// Where a new item of this kind goes unless the writer moves it.
     pub fn default_placement(&self) -> Placement {
         match self {
-            MatterKind::Acknowledgments | MatterKind::AboutAuthor | MatterKind::Newsletter => {
-                Placement::Back
-            }
+            MatterKind::Acknowledgments
+            | MatterKind::AboutAuthor
+            | MatterKind::Newsletter
+            | MatterKind::AlsoInSeries => Placement::Back,
             _ => Placement::Front,
         }
     }

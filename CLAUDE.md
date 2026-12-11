@@ -60,6 +60,13 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   the pictures to Typst. `PresetSettings.notes` picks footnotes or chapter endnotes in
   print; the ebook always uses endnotes. Preflight reads placed images from the Typst
   frames for ppi and colour.
+- Series (`db/publish/series.rs`, schema 2): `series` rows live in the app library and
+  in each book (synced like pen names, tombstone kind `series`), and `book_series` holds
+  the book's series and number. `place_book_in_series` keeps the book's own entry in the
+  series' `books` list on every sync. `gather_edition` fills `PrintInputs.series` and
+  overwrites the edition's series text with the book's series. `also_by_entries` lists
+  the pen name's series then the profile's typed books; `MatterKind::AlsoInSeries`,
+  the title page `series_line` and the series newsletter come from the same context.
 - Poetry (`PresetSettings.verse`): the IR keeps blank lines as `Paragraph.gap_before`
   and soft-wrapped Markdown lines as `Inline::SourceLine` (stored as U+2028); prose
   ignores both, and `print_layout` turns verse paragraphs into `PrintBlock::Verse`.

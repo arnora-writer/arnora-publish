@@ -19,6 +19,8 @@
     ExportAllReport,
     MatterItem,
     PenNameProfile,
+    Series,
+    BookSeries,
     PreflightIssue,
     Preset,
     PrintFlags,
@@ -84,6 +86,8 @@
   let editions = $state<Edition[]>([]);
   let presets = $state<Preset[]>([]);
   let profiles = $state<PenNameProfile[]>([]);
+  let series = $state<Series[]>([]);
+  let bookSeries = $state<BookSeries>({ series_id: null, series_number: null });
   let matter = $state<MatterItem[]>([]);
   let selectedId = $state<string | null>(null);
   let section = $state<SectionId>("setup");
@@ -122,12 +126,16 @@
     loading = true;
     loadError = null;
     try {
-      const [e, p, pr, m] = await Promise.all([
+      const [e, p, pr, m, sr, bs] = await Promise.all([
         publishApi.listEditions(bookId),
         publishApi.listPresets(),
         publishApi.listPenNameProfiles(),
         publishApi.listMatterItems(bookId),
+        publishApi.listSeries(),
+        publishApi.getBookSeries(),
       ]);
+      series = sr;
+      bookSeries = bs;
       editions = e;
       presets = p;
       profiles = pr;
@@ -240,6 +248,12 @@
     } else {
       revision++;
     }
+  }
+
+  function seriesChanged(next: Series[], value: BookSeries) {
+    series = next;
+    bookSeries = value;
+    revision++;
   }
 
   function matterChanged(items: MatterItem[], saved = false) {
@@ -590,6 +604,9 @@
               printEditions={editions.filter((e) => isPrint(e.kind))}
               onChange={change}
               onProfilesChanged={profilesChanged}
+              {series}
+              {bookSeries}
+              onSeriesChanged={seriesChanged}
               onError={fail}
             />
           {:else if activeSection.id === "matter"}

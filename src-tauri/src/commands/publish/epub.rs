@@ -728,6 +728,7 @@ section.titlepage {{\n  text-align: center;\n  margin-top: 4em;\n}}\n\
 section.titlepage h1 {{\n  text-align: center;\n  font-size: 2em;\n  margin: 0 0 0.5em;\n}}\n\
 section.titlepage p {{\n  text-indent: 0;\n  text-align: center;\n}}\n\
 .subtitle {{\n  font-style: italic;\n}}\n\
+.series-line {{\n  font-size: 0.9em;\n  letter-spacing: 0.04em;\n  margin-top: 1em;\n}}\n\
 .byline {{\n  margin-top: 2em;\n  font-variant: small-caps;\n  letter-spacing: 0.05em;\n}}\n\
 .imprint {{\n  margin-top: 3em;\n  font-size: 0.85em;\n}}\n\
 section.copyright p {{\n  text-indent: 0;\n  text-align: left;\n  font-size: 0.85em;\n  margin-bottom: 0.6em;\n}}\n\
@@ -843,6 +844,7 @@ fn build_docs(
                 heading,
                 subtitle,
                 imprint,
+                series_line,
                 blocks,
                 ..
             } => {
@@ -876,6 +878,12 @@ fn build_docs(
                         body.push_str(&format!("<h1>{}</h1>\n", escape(&doc.title)));
                         if let Some(sub) = subtitle {
                             body.push_str(&format!("<p class=\"subtitle\">{}</p>\n", escape(sub)));
+                        }
+                        if let Some(line) = series_line {
+                            body.push_str(&format!(
+                                "<p class=\"series-line\">{}</p>\n",
+                                escape(line)
+                            ));
                         }
                         if !doc.author.is_empty() {
                             body.push_str(&format!(

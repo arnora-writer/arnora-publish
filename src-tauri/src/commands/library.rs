@@ -59,7 +59,12 @@ pub fn mirror_profile(state: &AppState, profile: &PenNameProfile) {
     log(state.with_library(|lib| shared::put_profile(lib, profile).map_err(err)));
 }
 
-/// A preset or profile was deleted in the open book.
+/// A series was made or changed in the open book.
+pub fn mirror_series(state: &AppState, series: &crate::db::publish::Series) {
+    log(state.with_library(|lib| crate::db::publish::series::put_series(lib, series).map_err(err)));
+}
+
+/// A preset, profile or series was deleted in the open book.
 pub fn mirror_delete(state: &AppState, kind: ItemKind, id: &uuid::Uuid) {
     log(state.with_library(|lib| shared::forget_item(lib, kind, id).map_err(err)));
 }

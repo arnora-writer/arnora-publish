@@ -8,15 +8,18 @@
 
 pub mod models;
 mod queries;
+pub mod series;
 
 pub use models::*;
 pub use queries::*;
+pub use series::{BookSeries, Series, SeriesBook};
 
 use rusqlite::{params, Connection, Result};
 use uuid::Uuid;
 
 /// Create the publish tables (idempotent) and refresh the built-in presets.
 pub fn initialize(conn: &Connection) -> Result<()> {
+    conn.execute_batch(series::SERIES_TABLE)?;
     conn.execute_batch(
         r#"
         CREATE TABLE IF NOT EXISTS pen_name_profiles (
@@ -93,6 +96,14 @@ pub fn initialize(conn: &Connection) -> Result<()> {
             drop_cap INTEGER,
             ornament INTEGER,
             CHECK ((chapter_id IS NULL) <> (scene_id IS NULL))
+        );
+
+        -- The book's series (schema 2). The series rows themselves are in
+        -- `series` (series::SERIES_TABLE), copied from the app library.
+        CREATE TABLE IF NOT EXISTS book_series (
+            book_id TEXT PRIMARY KEY REFERENCES book(id) ON DELETE CASCADE,
+            series_id TEXT REFERENCES series(id) ON DELETE SET NULL,
+            series_number TEXT
         );
 
         CREATE INDEX IF NOT EXISTS idx_editions_book ON editions(book_id);

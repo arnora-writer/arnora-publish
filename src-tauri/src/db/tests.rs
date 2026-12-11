@@ -268,3 +268,42 @@ fn transparent_pictures_are_flattened_onto_white() {
         "image/jpeg"
     );
 }
+
+#[test]
+fn a_version_1_file_moves_its_edition_series_into_a_series() {
+    use crate::db::publish::{self as pdb, Edition, EditionKind};
+    let conn = open_in_memory().unwrap();
+    let (book, _) = book_with_chapter(&conn);
+    let profile = pdb::PenNameProfile::new("Mara Quill".into());
+    pdb::insert_pen_name_profile(&conn, &profile).unwrap();
+    for (i, (kind, number)) in [(EditionKind::Paperback, "2"), (EditionKind::Epub, "9")]
+        .into_iter()
+        .enumerate()
+    {
+        let mut e = Edition::new(book.id, format!("E{i}"), kind, i as i32);
+        e.series_name = Some(" The Lantern Ledger ".into());
+        e.series_number = Some(number.into());
+        e.pen_name_profile_id = Some(profile.id);
+        pdb::insert_edition(&conn, &e).unwrap();
+    }
+    // Make it look like a file from 0.2.0.
+    conn.execute_batch("DELETE FROM book_series; DELETE FROM series; PRAGMA user_version = 1;")
+        .unwrap();
+    initialize_schema(&conn).unwrap();
+    assert_eq!(pragma_i32(&conn, "user_version").unwrap(), SCHEMA_VERSION);
+    let list = pdb::series::get_series_list(&conn).unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].name, "The Lantern Ledger");
+    assert_eq!(list[0].pen_name_profile_id, Some(profile.id));
+    let own = pdb::series::get_book_series(&conn, &book.id).unwrap();
+    assert_eq!(own.series_id, Some(list[0].id));
+    assert_eq!(
+        own.series_number.as_deref(),
+        Some("2"),
+        "the first edition's number"
+    );
+    // Running again changes nothing.
+    conn.execute_batch("PRAGMA user_version = 1;").unwrap();
+    initialize_schema(&conn).unwrap();
+    assert_eq!(pdb::series::get_series_list(&conn).unwrap().len(), 1);
+}

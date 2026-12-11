@@ -1,7 +1,8 @@
 <script lang="ts">
   import { Button, Checkbox, Field, Select } from "$lib/ui";
   import { open } from "@tauri-apps/plugin-dialog";
-  import type { EbookSettings, Edition, PenNameProfile, Store } from "./types";
+  import type { BookSeries, EbookSettings, Edition, PenNameProfile, Series, Store } from "./types";
+  import { publishApi } from "./api";
   import {
     STORES,
     ebookSettings,
@@ -12,14 +13,18 @@
     storeInfo,
   } from "./model";
   import PenNameDialog from "./PenNameDialog.svelte";
+  import SeriesDialog from "./SeriesDialog.svelte";
 
   let {
     edition,
     profiles,
     bookTitle,
     printEditions = [],
+    series = [],
+    bookSeries = { series_id: null, series_number: null },
     onChange,
     onProfilesChanged,
+    onSeriesChanged = () => {},
     onError,
   }: {
     edition: Edition;
@@ -27,7 +32,11 @@
     bookTitle: string;
     /** The book's print editions, for an ebook's print page numbers. */
     printEditions?: Edition[];
+    /** Every series in the book file, and the book's place in one. */
+    series?: Series[];
+    bookSeries?: BookSeries;
     onChange: (patch: Partial<Edition>) => void;
+    onSeriesChanged?: (series: Series[], bookSeries: BookSeries) => void;
     onProfilesChanged: (profiles: PenNameProfile[], selectId?: string | null) => void;
     onError: (message: string) => void;
   } = $props();
@@ -44,7 +53,42 @@
   ]);
   const current = $derived(profiles.find((p) => p.id === edition.pen_name_profile_id) ?? null);
 
-  function text(key: "title" | "subtitle" | "series_name" | "series_number" | "isbn") {
+  let seriesDialog = $state(false);
+  let editingSeries = $state<Series | null>(null);
+  let number = $state<string | null>(null);
+  let saves = 0;
+  const seriesOptions = $derived([
+    { value: "", label: "Not in a series" },
+    ...series.map((s) => ({ value: s.id, label: s.name })),
+  ]);
+  const currentSeries = $derived(series.find((s) => s.id === bookSeries.series_id) ?? null);
+  const shownNumber = $derived(number ?? bookSeries.series_number ?? "");
+
+  /** Put the book in a series. Only the latest of overlapping saves is kept. */
+  async function joinSeries(value: BookSeries) {
+    const mine = ++saves;
+    try {
+      const all = await publishApi.setBookSeries(value);
+      if (mine === saves) {
+        number = null;
+        onSeriesChanged(all, value);
+      }
+    } catch (error) {
+      onError(`Couldn't change the book's series: ${error}`);
+    }
+  }
+
+  function setNumber(value: string) {
+    number = value;
+    void joinSeries({ series_id: bookSeries.series_id, series_number: optionalText(value) });
+  }
+
+  function openSeries(s: Series | null) {
+    editingSeries = s;
+    seriesDialog = true;
+  }
+
+  function text(key: "title" | "subtitle" | "isbn") {
     return (value: string) => onChange({ [key]: optionalText(value) });
   }
 
@@ -108,12 +152,29 @@
   />
   <Field label="Subtitle" value={edition.subtitle ?? ""} onChange={text("subtitle")} />
   <div class="pw-pair">
-    <Field label="Series" value={edition.series_name ?? ""} onChange={text("series_name")} />
+    <Select
+      label="Series"
+      value={bookSeries.series_id ?? ""}
+      options={seriesOptions}
+      onChange={(id) =>
+        void joinSeries({ series_id: id || null, series_number: optionalText(shownNumber) })}
+    />
     <Field
       label="Number in series"
-      value={edition.series_number ?? ""}
-      onChange={text("series_number")}
+      value={shownNumber}
+      disabled={!bookSeries.series_id}
+      onChange={setNumber}
     />
+  </div>
+  <p class="ws-help">
+    Shared by every edition of this book. The series fills the title page line, the Also in this
+    series page and the ebook's series details.
+  </p>
+  <div class="pw-row">
+    {#if currentSeries}
+      <Button variant="secondary" onclick={() => openSeries(currentSeries)}>Edit series</Button>
+    {/if}
+    <Button variant="ghost" onclick={() => openSeries(null)}>New series</Button>
   </div>
 </div>
 
@@ -220,6 +281,28 @@
     onDeleted={(all) => {
       dialogOpen = false;
       onProfilesChanged(all, null);
+    }}
+    {onError}
+  />
+{/if}
+
+{#if seriesDialog}
+  <SeriesDialog
+    series={editingSeries}
+    {profiles}
+    penNameId={edition.pen_name_profile_id}
+    onClose={() => (seriesDialog = false)}
+    onSaved={(saved, all) => {
+      seriesDialog = false;
+      if (editingSeries) {
+        onSeriesChanged(all, bookSeries);
+      } else {
+        void joinSeries({ series_id: saved.id, series_number: optionalText(shownNumber) });
+      }
+    }}
+    onDeleted={(all) => {
+      seriesDialog = false;
+      onSeriesChanged(all, { series_id: null, series_number: null });
     }}
     {onError}
   />

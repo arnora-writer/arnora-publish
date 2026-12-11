@@ -19,6 +19,12 @@
 - Subheadings below chapter level, with spacing around block quotes and lists in print.
 - Grayling, a new built-in design for nonfiction.
 - The import preview says how many pictures and notes came through.
+- Series: make a series once and pick it in each book's Book setup, with the book's
+  number. The title page gets a series line, the Also by page lists the pen name's
+  series in reading order, a new Also in this series page lists the other books, and
+  the Newsletter page can use the series' own text. Books in a series list themselves
+  and pick up changes when opened. Books made with 0.2.0 move their series over when
+  first opened.
 
 ### Bug Fixes
 

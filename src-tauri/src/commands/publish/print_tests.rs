@@ -514,6 +514,7 @@ fn any_text_passes_through_typst_unchanged() {
             heading: None,
             subtitle: None,
             imprint: None,
+            series_line: None,
             blocks: vec![PrintBlock::P {
                 runs: vec![print_layout::PrintRun::plain(text.clone())],
                 indent: false,
@@ -1518,4 +1519,87 @@ fn write_nonfiction_samples() {
         )
         .unwrap();
     }
+}
+
+#[test]
+#[ignore = "writes sample files; run with ARNORA_SAMPLE_DIR=dir"]
+fn write_series_samples() {
+    use crate::commands::publish::series::{save_series_in, set_book_series_in};
+    use crate::db::publish::{AlsoByEntry, BookSeries, Series, SeriesBook};
+    let dir = std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR");
+    let dir = std::path::Path::new(&dir);
+    std::fs::create_dir_all(dir).unwrap();
+    let (conn, book_id) = setup();
+    seed_book(&conn, book_id, 8, 2, 6);
+    let pen = seed_profile(&conn);
+    let mut profile = crate::db::publish::get_pen_name_profile(&conn, &pen)
+        .unwrap()
+        .unwrap();
+    profile.also_by = vec![AlsoByEntry {
+        title: "The Quiet Orchard".into(),
+        ..Default::default()
+    }];
+    crate::db::publish::update_pen_name_profile(&conn, &profile).unwrap();
+    let mut series = Series::new("The Lantern Ledger".into());
+    series.pen_name_profile_id = Some(pen);
+    series.newsletter_html =
+        Some("<p>Ledger readers hear first when the next book is ready.</p>".into());
+    let entry = |title: &str, n: &str| SeriesBook {
+        title: title.into(),
+        number: Some(n.into()),
+        url: Some(format!("https://store.example/{n}")),
+        ..Default::default()
+    };
+    series.books = vec![
+        entry("Harbour Lamps", "1"),
+        entry("Second Light", "3"),
+        entry("A Lamp Between", "1.5"),
+    ];
+    save_series_in(&conn, series.clone()).unwrap();
+    set_book_series_in(
+        &conn,
+        &BookSeries {
+            series_id: Some(series.id),
+            series_number: Some("2".into()),
+        },
+    )
+    .unwrap();
+    add_matter(&conn, book_id, MatterKind::AlsoBy, 0, "");
+    add_matter(&conn, book_id, MatterKind::Title, 1, "");
+    add_matter(&conn, book_id, MatterKind::AlsoInSeries, 2, "");
+    add_matter(&conn, book_id, MatterKind::Newsletter, 3, "");
+    let id = edition(&conn, book_id, EditionKind::Paperback, |e| {
+        e.pen_name_profile_id = Some(pen);
+    });
+    let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    let report = write_print_pdf(
+        &inputs,
+        dir.join("series-6x9.pdf").to_str().unwrap(),
+        now_datetime(),
+    )
+    .unwrap();
+    println!("series-6x9: {} pages", report.page_count);
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let pages = render_pngs(&layout.document, &[], 1.5).unwrap();
+    let total = pages.len();
+    for page in pages {
+        if page.page > 4 && page.page + 4 <= total {
+            continue;
+        }
+        let b64 = page.data_url.trim_start_matches("data:image/png;base64,");
+        let png = base64::engine::general_purpose::STANDARD
+            .decode(b64)
+            .unwrap();
+        std::fs::write(dir.join(format!("series-6x9-p{:02}.png", page.page)), png).unwrap();
+    }
+    let mut ebook = inputs.clone();
+    ebook.edition.kind = EditionKind::Epub;
+    let pkg = crate::commands::publish::epub::build_package(
+        &ebook,
+        crate::commands::publish::epub::Extras::default(),
+        "2026-12-11T12:00:00Z",
+    )
+    .unwrap();
+    crate::commands::publish::epub::write_epub(&pkg, dir.join("series.epub").to_str().unwrap())
+        .unwrap();
 }

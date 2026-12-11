@@ -9,7 +9,7 @@
 use super::ir;
 use super::platform::{platform_for, Platform};
 use super::preflight::{self, Issue};
-use super::print_layout::{build_print_doc, BookImage, PrintDoc, PrintInputs};
+use super::print_layout::{build_print_doc, BookImage, PrintDoc, PrintInputs, SeriesContext};
 use super::typst_world::{compile_book, compile_source, has_family, Compiled};
 use crate::db::publish::{self as pdb, MarginsIn, PresetSettings, STARGAZER_PRESET_ID};
 use base64::Engine;
@@ -58,7 +58,7 @@ pub fn gather_inputs(
 /// a zero trim it never reads).
 pub fn gather_edition(
     conn: &Connection,
-    edition: pdb::Edition,
+    mut edition: pdb::Edition,
     trim_in: (f32, f32),
     year: i32,
 ) -> Result<PrintInputs, String> {
@@ -86,9 +86,29 @@ pub fn gather_edition(
         .filter_map(|(id, bytes)| BookImage::from_bytes(bytes).map(|image| (id, image)))
         .collect();
 
+    // The book's series wins over the edition's own series text (files made
+    // before series kept it there), so the EPUB metadata reads it too.
+    let book_series =
+        pdb::series::get_book_series(conn, &edition.book_id).map_err(|e| e.to_string())?;
+    let all = pdb::series::get_series_list(conn).map_err(|e| e.to_string())?;
+    let own = book_series
+        .series_id
+        .and_then(|id| all.iter().find(|s| s.id == id).cloned());
+    if let Some(own) = &own {
+        edition.series_name = Some(own.name.clone());
+        edition.series_number = book_series.series_number.clone();
+    }
+    let series = SeriesContext {
+        book_id: Some(edition.book_id),
+        own,
+        number: book_series.series_number,
+        all,
+    };
+
     Ok(PrintInputs {
         book,
         edition,
+        series,
         preset,
         profile,
         matter,

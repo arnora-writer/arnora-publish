@@ -66,9 +66,19 @@ The sections on the left:
   match pages with the paperback; Apple Books shows them) and **Also save a Kobo
   sideload copy** (a `.kepub.epub` beside the EPUB, for copying straight onto a Kobo
   reader; upload the ordinary `.epub` to the Kobo store).
+- **Series** (in Book setup): pick the book's series and its number, or make a new
+  series. A series belongs to every book on this computer and to every edition of this
+  book. It holds the pen name it's listed under, the title page line ("Book 2 of The
+  Lantern Ledger" unless you write your own with `{series}` and `{number}`, or turn it
+  off), the books in it and a newsletter text. Each book in the series adds itself to the
+  list when it's opened; type in any others as `Title | Number | Store link`, one per
+  line. A change to a series reaches the other books the next time you open them.
 - **Matter**: the pages before and after the story (title page, copyright, dedication,
   contents, acknowledgements, about the author and more). Add, remove and reorder them.
   Type their text plainly: a blank line between paragraphs, `*italic*` and `**bold**`.
+  Left empty, **Also by** lists the pen name's series in reading order and then the
+  books typed into its profile, **Also in this series** lists the series' other books,
+  and **Newsletter** uses the series' newsletter text, or else the profile's link.
 - **Design**: the preset and any changes to it: fonts, chapter openings, drop caps,
   scene-break ornament. Stargazer, Moonfish and Bitterling are novels in three styles;
   **Grayling** is for nonfiction, **Sunfish** is large print (16pt, ragged right, no hyphenation), **Minnow** is

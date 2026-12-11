@@ -1241,3 +1241,58 @@ fn write_page_list_sample() {
     crate::commands::publish::write_ebook(&inputs, MODIFIED, &path.display().to_string(), None)
         .unwrap();
 }
+
+#[test]
+fn the_books_series_wins_and_lists_its_other_books() {
+    use crate::commands::publish::series::{save_series_in, set_book_series_in};
+    use crate::db::publish::{BookSeries, Series, SeriesBook};
+    let (conn, book_id) = setup();
+    seed(&conn, book_id);
+    add_matter(&conn, book_id, MatterKind::AlsoInSeries, 20, "");
+    let mut series = Series::new("Northlight Tales".into());
+    series.books = vec![SeriesBook {
+        title: "Gull Road".into(),
+        number: Some("2".into()),
+        url: Some("https://store.example/gull".into()),
+        ..Default::default()
+    }];
+    let saved = save_series_in(&conn, series.clone()).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert!(save_series_in(&conn, Series::new("  ".into())).is_err());
+    assert!(set_book_series_in(
+        &conn,
+        &BookSeries {
+            series_id: Some(uuid::Uuid::new_v4()),
+            series_number: None
+        }
+    )
+    .is_err());
+    let changed = set_book_series_in(
+        &conn,
+        &BookSeries {
+            series_id: Some(series.id),
+            series_number: Some("1".into()),
+        },
+    )
+    .unwrap();
+    assert_eq!(changed[0].books.len(), 2, "the book added itself");
+
+    let id = epub_edition(&conn, book_id, |e| {
+        e.series_name = Some("The Ledger".into());
+        e.series_number = Some("7".into());
+    });
+    let pkg = build_epub_package(&gather_inputs(&conn, &id, YEAR).unwrap(), MODIFIED).unwrap();
+    assert!(pkg.opf.contains(
+        "<meta property=\"belongs-to-collection\" id=\"series\">Northlight Tales</meta>"
+    ));
+    assert!(pkg
+        .opf
+        .contains("<meta refines=\"#series\" property=\"group-position\">1</meta>"));
+    let all: String = pkg.docs.iter().map(|d| d.body.as_str()).collect();
+    assert!(
+        all.contains("<p class=\"series-line\">Book 1 of Northlight Tales</p>"),
+        "{all}"
+    );
+    assert!(all.contains("Also in Northlight Tales"));
+    assert!(all.contains("href=\"https://store.example/gull\""));
+}
