@@ -58,15 +58,17 @@
   let updating = $state(false);
   let updateFrom = $state<string | null>(null);
 
-  // Update manuscript and Export all, asked for from the menu or a drop.
+  // Book actions asked for from the menu or a drop.
   $effect(() => {
     const request = app.workspaceRequest;
     if (!request) return;
     untrack(() => {
       app.workspaceRequest = null;
-      if (request.kind === "exportAll") {
-        void exportAll();
-      } else {
+      if (request.kind === "exportAll") void exportAll();
+      else if (request.kind === "narration") openNarration();
+      else if (request.kind === "settings") openSettings();
+      else if (request.kind === "close") close();
+      else {
         updateFrom = request.path;
         updating = true;
       }
@@ -405,6 +407,12 @@
     }
   }
 
+  function openNarration() {
+    if (!edition) return;
+    saveEdition.flush();
+    showNarration = true;
+  }
+
   function openSettings() {
     saveEdition.flush();
     app.openSettings();
@@ -439,31 +447,37 @@
   aria-busy={exporting || undefined}
 >
   <header class="pw-appbar">
-    <div class="pw-title">
-      <h1 id="publish-workspace-title">{bookTitle}</h1>
-      <span class="pw-meta">{info.book.author ?? "No author yet"}</span>
+    <div class="pw-appbar-row">
+      <div class="pw-title">
+        <h1 id="publish-workspace-title">{bookTitle}</h1>
+        <span class="pw-meta">{info.book.author ?? "No author yet"}</span>
+      </div>
+      <div class="pw-appbar-actions">
+        {#if editions.length}
+          <Button variant="secondary" disabled={exporting} onclick={exportAll}>Export all…</Button>
+        {/if}
+        <Button variant="ghost" disabled={exporting} onclick={close}>Close book</Button>
+      </div>
     </div>
     {#if editions.length}
-      <div class="ws-tablist pw-editions" role="tablist" aria-label="Editions">
-        {#each editions as e (e.id)}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={e.id === edition?.id}
-            tabindex={e.id === edition?.id ? 0 : -1}
-            onclick={() => select(e.id)}
-            ><span>{e.name}</span>{#if kindInfo(e.kind).label !== e.name}<small
-                >{kindInfo(e.kind).label}</small
-              >{/if}</button
-          >
-        {/each}
-      </div>
-    {/if}
-    <div class="pw-appbar-actions">
-      {#if editions.length}
+      <div class="pw-editions-row">
+        <div class="ws-tablist pw-editions" role="tablist" aria-label="Editions">
+          {#each editions as e (e.id)}
+            <button
+              type="button"
+              role="tab"
+              aria-selected={e.id === edition?.id}
+              tabindex={e.id === edition?.id ? 0 : -1}
+              onclick={() => select(e.id)}
+              ><span>{e.name}</span>{#if kindInfo(e.kind).label !== e.name}<small
+                  >{kindInfo(e.kind).label}</small
+                >{/if}</button
+            >
+          {/each}
+        </div>
         <div class="pw-add">
           <Button variant="ghost" aria-expanded={adding} onclick={() => (adding = !adding)}
-            >Add edition</Button
+            >+ Add edition</Button
           >
           {#if adding}
             <ul class="pw-menu" aria-label="Edition type">
@@ -477,31 +491,8 @@
             </ul>
           {/if}
         </div>
-      {/if}
-      {#if editions.length}
-        <Button variant="secondary" disabled={exporting} onclick={exportAll}>Export all…</Button>
-        <Button
-          variant="secondary"
-          disabled={exporting || !edition}
-          onclick={() => {
-            saveEdition.flush();
-            showNarration = true;
-          }}>Narrator's manuscript…</Button
-        >
-      {/if}
-      {#if info.source}
-        <Button
-          variant="secondary"
-          disabled={exporting}
-          onclick={() => {
-            updateFrom = null;
-            updating = true;
-          }}>Update manuscript…</Button
-        >
-      {/if}
-      <Button variant="ghost" disabled={exporting} onclick={openSettings}>Settings</Button>
-      <Button variant="ghost" disabled={exporting} onclick={close}>Close book</Button>
-    </div>
+      </div>
+    {/if}
   </header>
 
   {#if message}
@@ -859,20 +850,48 @@
   /* App bar */
   .pw-appbar {
     flex: none;
-    display: flex;
-    align-items: center;
-    gap: var(--space-m);
-    min-height: 72px;
-    padding: var(--space-xs) var(--space-m);
+    display: grid;
+    gap: var(--space-3xs);
+    padding: var(--space-xs) var(--space-m) 0;
     border-bottom: var(--border-hair);
+  }
+  /* The whole title on the left, wrapping if it must; Export all and Close
+     book on the right. The other book actions live in the File menu. */
+  .pw-appbar-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs) var(--space-m);
+    min-height: 56px;
   }
   .pw-title {
     display: grid;
+    flex: 1 1 320px;
+    min-width: 0;
   }
   .pw-title h1 {
     margin: 0;
+    overflow-wrap: anywhere;
     font: 550 var(--text-h3) / var(--leading-tight) var(--font-display);
     letter-spacing: var(--tracking-tight);
+  }
+  .pw-appbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-xs);
+    margin-left: auto;
+  }
+  .pw-appbar-actions :global(button) {
+    flex: none;
+    white-space: nowrap;
+  }
+  .pw-editions-row {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2xs);
+    min-width: 0;
   }
   .pw-editions {
     min-width: 0;
@@ -880,29 +899,30 @@
   }
   .pw-editions button {
     display: grid;
+    flex: none;
     justify-items: start;
     text-align: left;
+    white-space: nowrap;
   }
   .pw-editions small {
     font: var(--text-small) / 1.3 var(--font-ui);
     color: var(--color-text-muted);
   }
-  .pw-appbar-actions {
-    margin-left: auto;
-    display: flex;
-    align-items: center;
-    gap: var(--space-2xs);
-  }
   .pw-add {
     position: relative;
+    flex: none;
+    padding-bottom: var(--space-3xs);
+  }
+  .pw-add > :global(button) {
+    white-space: nowrap;
   }
   .pw-menu {
     position: absolute;
-    right: 0;
+    left: 0;
     top: calc(100% + var(--space-3xs));
     z-index: var(--z-popover);
     display: grid;
-    width: 320px;
+    width: min(320px, calc(100vw - 2 * var(--space-m)));
     margin: 0;
     padding: var(--space-3xs);
     list-style: none;

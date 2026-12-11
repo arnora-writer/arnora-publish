@@ -26,17 +26,23 @@ export function handleMenu(app: AppState, id: string): void {
     case "open_book":
       void app.chooseBook();
       break;
+    // With the workspace showing, it saves pending edits first.
     case "close_book":
-      void app.closeBook();
+      if (app.book && app.screen === "main") app.requestWorkspace({ kind: "close" });
+      else void app.closeBook();
       break;
     case "settings":
-      app.openSettings();
+      if (app.book && app.screen === "main") app.requestWorkspace({ kind: "settings" });
+      else app.openSettings();
       break;
     case "update_manuscript":
       app.requestWorkspace({ kind: "update", path: null });
       break;
     case "export_all":
       app.requestWorkspace({ kind: "exportAll" });
+      break;
+    case "narration":
+      app.requestWorkspace({ kind: "narration" });
       break;
   }
 }

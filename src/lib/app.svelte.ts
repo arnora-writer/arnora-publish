@@ -9,7 +9,12 @@ import { DEFAULT_SETTINGS, applyTheme, joinPath, settingsApi } from "./api/setti
 import type { AppSettings, BookInfo, ImportOptions, RecentBook } from "./api/types";
 
 /** Work the open book's workspace should start: from the menu or a drop. */
-export type WorkspaceRequest = { kind: "update"; path: string | null } | { kind: "exportAll" };
+export type WorkspaceRequest =
+  | { kind: "update"; path: string | null }
+  | { kind: "exportAll" }
+  | { kind: "narration" }
+  | { kind: "settings" }
+  | { kind: "close" };
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
@@ -86,7 +91,7 @@ class AppState {
     }
   }
 
-  /** Ask the open book's workspace to run Update manuscript or Export all. */
+  /** Ask the open book's workspace to run a book action from the menu or a drop. */
   requestWorkspace(request: WorkspaceRequest) {
     if (!this.book) return;
     this.screen = "main";

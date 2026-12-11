@@ -169,7 +169,7 @@ so export the cover again after the interior changes length.
 
 ### The narrator's manuscript
 
-**Narrator's manuscript…** (next to Export all) saves the book's text for recording an
+**File > Narrator's Manuscript…** (Cmd/Ctrl+Shift+N) saves the book's text for recording an
 audiobook: a folder of plain text files, one per chapter and numbered in reading order,
 with opening and closing credits made from the title and pen name. It uses the open
 edition's title, pen name and pages. Type the narrator's name for the credits, or leave
@@ -188,8 +188,8 @@ Arnora Publish doesn't edit prose. When you change the manuscript:
 
 1. Save your changes in Word, Google Docs (download it again as `.docx`), Scrivener or
    your Markdown file.
-2. In Arnora Publish choose **Update manuscript…** (or **File > Update Manuscript…**, or
-   drop the manuscript on the window). It shows what changed: new, removed,
+2. In Arnora Publish choose **File > Update Manuscript…** (Cmd/Ctrl+U), or drop the
+   manuscript on the window. It shows what changed: new, removed,
    renamed and edited chapters.
 3. Choose **Update the book**. Editions, matter and design stay as they are, and
    renamed or moved chapters keep their settings.
@@ -198,8 +198,8 @@ If you moved the manuscript, **Find the manuscript…** points the book at its n
 
 ## 6. Settings
 
-Open **Settings** from the library or from a book, or with **Settings…** in the app menu
-(macOS) or the File menu (Windows and Linux).
+Open **Settings** from the library, or with **Settings…** in the app menu (macOS) or the
+File menu (Windows and Linux), Cmd/Ctrl+,.
 
 - **Theme**: match the computer, or always light or dark.
 - **New books**: the folder the save dialog starts in when you make a book file.

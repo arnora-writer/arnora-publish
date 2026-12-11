@@ -25,6 +25,7 @@ pub const NEW_BOOK: &str = "new_book";
 pub const OPEN_BOOK: &str = "open_book";
 pub const UPDATE_MANUSCRIPT: &str = "update_manuscript";
 pub const EXPORT_ALL: &str = "export_all";
+pub const NARRATION: &str = "narration";
 pub const CLOSE_BOOK: &str = "close_book";
 pub const SETTINGS: &str = "settings";
 /// Open Recent items are `recent:<path>`.
@@ -105,6 +106,12 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuHand
         Some("CmdOrCtrl+Shift+E"),
         false,
     )?;
+    let narration = item(
+        NARRATION,
+        "Narrator\u{2019}s Manuscript\u{2026}",
+        Some("CmdOrCtrl+Shift+N"),
+        false,
+    )?;
     let close = item(CLOSE_BOOK, "Close Book", Some("CmdOrCtrl+W"), false)?;
 
     let mut file = SubmenuBuilder::new(app, "File")
@@ -124,6 +131,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuHand
         .separator()
         .item(&update)
         .item(&export_all)
+        .item(&narration)
         .separator()
         .item(&close);
     if !cfg!(target_os = "macos") {
@@ -192,7 +200,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<(Menu<R>, MenuHand
         .build()?;
     let handles = MenuHandles {
         recent: open_recent,
-        book_items: vec![update, export_all, close],
+        book_items: vec![update, export_all, narration, close],
     };
     Ok((menu, handles))
 }
