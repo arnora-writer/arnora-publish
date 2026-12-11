@@ -67,6 +67,10 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   overwrites the edition's series text with the book's series. `also_by_entries` lists
   the pen name's series then the profile's typed books; `MatterKind::AlsoInSeries`,
   the title page `series_line` and the series newsletter come from the same context.
+- Narrator's manuscript (`commands/publish/narration.rs`, `export_narration`): builds
+  a script (`Part`s of `Para`s) from any edition's `PrintInputs`, writes
+  `NN - Name.txt` files into `<folder>/<title> - narration/` (replacing only files
+  named that way) and, if asked, a Word script zipped by hand from fixed OOXML.
 - Poetry (`PresetSettings.verse`): the IR keeps blank lines as `Paragraph.gap_before`
   and soft-wrapped Markdown lines as `Inline::SourceLine` (stored as U+2028); prose
   ignores both, and `print_layout` turns verse paragraphs into `PrintBlock::Verse`.

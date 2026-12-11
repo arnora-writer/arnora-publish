@@ -399,7 +399,7 @@ pub fn also_by_entries(inputs: &PrintInputs) -> Vec<AlsoByEntry> {
 
 /// The title page's series line, from the book's series or, for a book
 /// without one, the edition's own series text.
-fn series_line(inputs: &PrintInputs) -> Option<String> {
+pub(crate) fn series_line(inputs: &PrintInputs) -> Option<String> {
     match &inputs.series.own {
         Some(s) => s.title_line_for(inputs.series.number.as_deref()),
         None => {

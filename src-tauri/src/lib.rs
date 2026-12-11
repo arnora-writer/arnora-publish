@@ -55,6 +55,7 @@ pub fn run() {
             commands::publish::delete_edition,
             commands::publish::delete_matter_item,
             commands::publish::delete_pen_name_profile,
+            commands::publish::narration::export_narration,
             commands::publish::series::list_series,
             commands::publish::series::get_book_series,
             commands::publish::series::save_series,
