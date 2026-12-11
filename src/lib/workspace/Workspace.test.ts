@@ -321,6 +321,25 @@ describe("Workspace", { timeout: 20000 }, () => {
     expect(screen.queryByText(/disk full/)).toBeNull();
   });
 
+  it("groups the header actions so every label stays whole", async () => {
+    await mount();
+    const files = await screen.findByRole("group", { name: "Book files" });
+    expect(
+      within(files)
+        .getAllByRole("button")
+        .map((b) => b.textContent)
+    ).toEqual(["Update manuscript…", "Narrator's manuscript…", "Export all…"]);
+    const appGroup = screen.getByRole("group", { name: "App" });
+    expect(
+      within(appGroup)
+        .getAllByRole("button")
+        .map((b) => b.textContent)
+    ).toEqual(["Settings", "Close book"]);
+    // A long title is cut with an ellipsis, so the full title is in its tooltip.
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title.getAttribute("title")).toBe(title.textContent);
+  });
+
   it("adds, switches and deletes editions", async () => {
     await mount();
     await fireEvent.click(screen.getByRole("button", { name: /Add edition/ }));
