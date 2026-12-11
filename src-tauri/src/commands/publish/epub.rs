@@ -12,6 +12,8 @@ use super::print_layout::{
     build_doc, join_words, Align, MatterLayout, PrintBlock, PrintDoc, PrintInputs, PrintRun,
     PrintSection, Target,
 };
+use super::kepub::kobo_body;
+use super::page_list::{marker_html, Anchor, PageBreaks};
 use super::typst_world::FONT_ASSETS;
 use crate::db::publish::{
     ChapterNumberStyle, HeadingAlign, MatterKind, Placement, PresetSettings, Store,
@@ -379,6 +381,10 @@ pub struct EpubPackage {
 pub struct Extras {
     pub cover: Option<Vec<u8>>,
     pub ornament_png: Option<Vec<u8>>,
+    /// Print page numbers from a print edition (`page_list.rs`).
+    pub page_breaks: Option<PageBreaks>,
+    /// That print edition's ISBN, for `dc:source`.
+    pub page_source_isbn: Option<String>,
 }
 
 // ============================================================================
@@ -476,6 +482,7 @@ const ORNAMENT_HREF: &str = "images/ornament.png";
 struct Ctx<'a> {
     glyph: &'a str,
     ornament_image: bool,
+    page_breaks: Option<&'a PageBreaks>,
 }
 
 impl Ctx<'_> {
@@ -745,7 +752,14 @@ fn chapter_heading(
 }
 
 /// The documents for a layout model, in reading order.
-fn build_docs(doc: &PrintDoc, inputs: &PrintInputs, ctx: &Ctx) -> Vec<Doc> {
+/// The documents in reading order. `pages` collects the print page list
+/// (`href#id`, label) when the context carries page breaks.
+fn build_docs(
+    doc: &PrintDoc,
+    inputs: &PrintInputs,
+    ctx: &Ctx,
+    pages: &mut Vec<(String, String)>,
+) -> Vec<Doc> {
     let preset = &inputs.preset;
     let mut docs: Vec<Doc> = Vec::new();
     let (mut front, mut back, mut parts, mut chapters) = (0, 0, 0, 0);
@@ -856,13 +870,23 @@ fn build_docs(doc: &PrintDoc, inputs: &PrintInputs, ctx: &Ctx) -> Vec<Doc> {
                 in_part = true;
                 parts += 1;
                 let id = format!("part-{parts:02}");
+                let mut markers = String::new();
+                for b in ctx
+                    .page_breaks
+                    .and_then(|b| b.get(&Anchor::Part(parts)))
+                    .into_iter()
+                    .flatten()
+                {
+                    markers.push_str(&marker_html(b));
+                    pages.push((format!("{id}.xhtml#{}", b.id), b.label.clone()));
+                }
                 docs.push(Doc {
                     href: format!("{id}.xhtml"),
                     id,
                     title: title.clone(),
                     toc_level: 1,
                     body: format!(
-                        "<section class=\"part\" epub:type=\"part\" role=\"doc-part\">\n<h1>{}</h1>\n</section>\n",
+                        "<section class=\"part\" epub:type=\"part\" role=\"doc-part\">\n{markers}<h1>{}</h1>\n</section>\n",
                         escape(title)
                     ),
                     matter: "bodymatter",
@@ -888,7 +912,18 @@ fn build_docs(doc: &PrintDoc, inputs: &PrintInputs, ctx: &Ctx) -> Vec<Doc> {
                     preset.chapter_number_style,
                     ctx.ornament_image,
                 ));
-                blocks_html(blocks, ctx, &mut body);
+                for (i, block) in blocks.iter().enumerate() {
+                    if let Some(breaks) = ctx
+                        .page_breaks
+                        .and_then(|b| b.get(&Anchor::Block(chapters, i)))
+                    {
+                        for b in breaks {
+                            body.push_str(&marker_html(b));
+                            pages.push((format!("{id}.xhtml#{}", b.id), b.label.clone()));
+                        }
+                    }
+                    blocks_html(std::slice::from_ref(block), ctx, &mut body);
+                }
                 body.push_str("</section>\n");
                 let toc_title = if *show_title && !number_text.trim().is_empty() {
                     format!("{}: {title}", number_text.trim())
@@ -954,7 +989,12 @@ fn toc_list(docs: &[Doc], hidden_class: bool) -> String {
     out
 }
 
-pub fn build_nav(docs: &[Doc], landmarks: &[Landmark], language: &str) -> String {
+pub fn build_nav(
+    docs: &[Doc],
+    landmarks: &[Landmark],
+    pages: &[(String, String)],
+    language: &str,
+) -> String {
     let mut body =
         String::from("<nav epub:type=\"toc\" id=\"toc\" role=\"doc-toc\">\n<h1>Contents</h1>\n");
     body.push_str(&toc_list(docs, false));
@@ -969,6 +1009,19 @@ pub fn build_nav(docs: &[Doc], landmarks: &[Landmark], language: &str) -> String
                 l.kind,
                 escape(&l.href),
                 l.label
+            ));
+        }
+        body.push_str("</ol>\n</nav>\n");
+    }
+    if !pages.is_empty() {
+        body.push_str(
+            "<nav epub:type=\"page-list\" id=\"page-list\" role=\"doc-pagelist\" hidden=\"\">\n<h2>Pages</h2>\n<ol>\n",
+        );
+        for (href, label) in pages {
+            body.push_str(&format!(
+                "<li><a href=\"{}\">{}</a></li>\n",
+                escape(href),
+                escape(label)
             ));
         }
         body.push_str("</ol>\n</nav>\n");
@@ -1056,6 +1109,13 @@ pub struct OpfInput<'a> {
     /// Put `nav.xhtml` in the spine (no inline contents page).
     pub nav_in_spine: bool,
     pub store: &'a StoreProfile,
+    /// Landmarks, repeated as an EPUB 2 `<guide>` for readers and stores
+    /// that still read it (Google Play Books starts its sample at "text").
+    pub landmarks: &'a [Landmark],
+    /// The EPUB carries print page numbers.
+    pub page_list: bool,
+    /// The print edition's ISBN those page numbers come from.
+    pub page_source_isbn: Option<&'a str>,
 }
 
 pub fn build_opf(o: &OpfInput) -> String {
@@ -1160,6 +1220,12 @@ pub fn build_opf(o: &OpfInput) -> String {
             ));
         }
     }
+    if let Some(isbn) = o.page_source_isbn.filter(|_| o.page_list) {
+        m.push_str(&format!(
+            "<dc:source id=\"src-id\">urn:isbn:{}</dc:source>\n",
+            escape(isbn)
+        ));
+    }
     m.push_str(&format!(
         "<meta property=\"dcterms:modified\">{}</meta>\n",
         escape(o.modified)
@@ -1179,6 +1245,9 @@ pub fn build_opf(o: &OpfInput) -> String {
     ];
     if o.has_images {
         features.push("alternativeText");
+    }
+    if o.page_list {
+        features.extend(["pageBreakMarkers", "pageNavigation", "printPageNumbers"]);
     }
     for f in features {
         m.push_str(&format!(
@@ -1258,13 +1327,31 @@ pub fn build_opf(o: &OpfInput) -> String {
         spine.push_str("<itemref idref=\"nav\"/>\n");
     }
 
+    let mut guide = String::new();
+    for l in o.landmarks {
+        let kind = match l.kind {
+            "bodymatter" => "text",
+            other => other,
+        };
+        guide.push_str(&format!(
+            "<reference type=\"{kind}\" title=\"{}\" href=\"{}\"/>\n",
+            l.label,
+            escape(&l.href)
+        ));
+    }
+    let guide = if guide.is_empty() {
+        guide
+    } else {
+        format!("<guide>\n{guide}</guide>\n")
+    };
+
     let prefix = if specified_fonts {
         " prefix=\"ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/\""
     } else {
         ""
     };
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\" xml:lang=\"{}\"{prefix}>\n<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n{m}</metadata>\n<manifest>\n{manifest}</manifest>\n<spine toc=\"ncx\">\n{spine}</spine>\n</package>\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\" xml:lang=\"{}\"{prefix}>\n<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n{m}</metadata>\n<manifest>\n{manifest}</manifest>\n<spine toc=\"ncx\">\n{spine}</spine>\n{guide}</package>\n",
         escape(o.language)
     )
 }
@@ -1288,7 +1375,18 @@ pub fn gather_inputs(
             edition.name
         ));
     }
-    super::print_pdf::gather_edition(conn, edition, (0.0, 0.0), year)
+    let source = edition.settings.ebook.page_numbers_from;
+    let book_id = edition.book_id;
+    let mut inputs = super::print_pdf::gather_edition(conn, edition, (0.0, 0.0), year)?;
+    if let Some(id) = source {
+        // A print edition that can't be gathered just leaves the page list
+        // out; `build_epub_export` says so.
+        inputs.page_source = super::print_pdf::gather_inputs(conn, &id, year)
+            .ok()
+            .filter(|p| p.edition.book_id == book_id)
+            .map(Box::new);
+    }
+    Ok(inputs)
 }
 
 /// The cover image file named in the edition's settings, if any. A file
@@ -1362,8 +1460,10 @@ pub fn build_package(
     let ctx = Ctx {
         glyph: &preset.scene_break_glyph,
         ornament_image,
+        page_breaks: extras.page_breaks.as_ref(),
     };
-    let mut docs = build_docs(&doc, inputs, &ctx);
+    let mut pages: Vec<(String, String)> = Vec::new();
+    let mut docs = build_docs(&doc, inputs, &ctx, &mut pages);
 
     // Cover
     let mut cover_doc: Option<Doc> = None;
@@ -1485,7 +1585,7 @@ pub fn build_package(
             .unwrap_or(preset.hyphenation),
         ebook.embed_fonts,
     );
-    let nav = build_nav(&docs, &landmarks, &language);
+    let nav = build_nav(&docs, &landmarks, &pages, &language);
     let ncx = build_ncx(&docs, &identifier, &doc.title);
     let opf = build_opf(&OpfInput {
         inputs,
@@ -1499,6 +1599,9 @@ pub fn build_package(
         has_images,
         nav_in_spine: contents_href.is_none(),
         store,
+        landmarks: &landmarks,
+        page_list: !pages.is_empty(),
+        page_source_isbn: extras.page_source_isbn.as_deref(),
     });
 
     Ok(EpubPackage {
@@ -1520,6 +1623,11 @@ const CONTAINER_XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<contai
 /// The package as `.epub` bytes: `mimetype` first and stored, everything
 /// else deflated (images and fonts stored, as they don't compress).
 pub fn package_bytes(pkg: &EpubPackage) -> Result<Vec<u8>, String> {
+    package_bytes_for(pkg, false)
+}
+
+/// The package as bytes; `kobo` makes the Kobo sideload copy (`kepub.rs`).
+pub fn package_bytes_for(pkg: &EpubPackage, kobo: bool) -> Result<Vec<u8>, String> {
     use zip::write::SimpleFileOptions;
     use zip::CompressionMethod;
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
@@ -1536,7 +1644,12 @@ pub fn package_bytes(pkg: &EpubPackage) -> Result<Vec<u8>, String> {
     put("OEBPS/toc.ncx", pkg.ncx.as_bytes(), deflated)?;
     put("OEBPS/styles/book.css", pkg.css.as_bytes(), deflated)?;
     for doc in &pkg.docs {
-        let xhtml = xhtml_document(&doc.title, &pkg.language, doc.matter, &doc.body);
+        let body = if kobo {
+            kobo_body(&doc.body)
+        } else {
+            doc.body.clone()
+        };
+        let xhtml = xhtml_document(&doc.title, &pkg.language, doc.matter, &body);
         put(&format!("OEBPS/{}", doc.href), xhtml.as_bytes(), deflated)?;
     }
     for asset in &pkg.assets {
@@ -1549,14 +1662,24 @@ pub fn package_bytes(pkg: &EpubPackage) -> Result<Vec<u8>, String> {
 /// Write the `.epub` to `path`, via a temporary file beside it so a failed
 /// export never leaves half a book where the old one was.
 pub fn write_epub(pkg: &EpubPackage, path: &str) -> Result<(), String> {
-    let bytes = package_bytes(pkg)?;
+    write_file(&package_bytes(pkg)?, path)
+}
+
+/// Write the Kobo sideload copy beside `epub_path` and return its path.
+pub fn write_kepub(pkg: &EpubPackage, epub_path: &str) -> Result<String, String> {
+    let path = super::kepub::kepub_path(epub_path);
+    write_file(&package_bytes_for(pkg, true)?, &path)?;
+    Ok(path)
+}
+
+fn write_file(bytes: &[u8], path: &str) -> Result<(), String> {
     let target = std::path::Path::new(path);
     let dir = target
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(std::path::Path::new("."));
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
-    tmp.write_all(&bytes).map_err(|e| e.to_string())?;
+    tmp.write_all(bytes).map_err(|e| e.to_string())?;
     // Temp files are private (0600); an exported book should be readable
     // like any other document.
     #[cfg(unix)]

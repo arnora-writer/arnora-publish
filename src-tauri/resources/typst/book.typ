@@ -16,6 +16,15 @@
 // spot a heading cut off from its text, a blank scene break at a page break
 // and a chapter whose last page holds only a line or two. They draw nothing.
 #let mk(info) = [#metadata(info) <pf>]
+
+// Page markers for an EPUB's print page list. Only when Rust asks for them
+// (`page_marks`): on every part page, and at the start of every top-level
+// block of every chapter, with the chapter's number, the block's index and
+// the folio it lands on.
+#let chapter-count = counter("arnora-chapter")
+#let part-count = counter("arnora-part")
+#let page-mark(i) = context [#metadata((c: chapter-count.get().first(), b: i, n: counter(page).get().first())) <pg>]
+#let part-mark = context [#metadata((part: part-count.get().first(), n: counter(page).get().first())) <pg>]
 #let pt(x) = x * 1pt
 #let inch(x) = x * 1in
 
@@ -62,7 +71,7 @@
 // continues at full width.
 // ---------------------------------------------------------------------------
 
-#let dropcap(letter, words, lines: 3, lead: false) = layout(size => {
+#let dropcap(letter, words, lines: 3, lead: false, pre: none) = layout(size => {
   let pieces = words.map(w => runs(w))
   let probe = measure(text(font: s.heading_font, size: 10pt, top-edge: "cap-height", bottom-edge: "baseline", letter))
   let body-cap = measure(text(top-edge: "cap-height", bottom-edge: "baseline", "H")).height
@@ -91,7 +100,7 @@
     height: if all-fit { lines * line-pitch - gap } else { auto },
     spacing: gap,
     {
-      place(top + left, dy: 0.8em - body-cap, { if lead { mk((k: "text")) }; initial })
+      place(top + left, dy: 0.8em - body-cap, { pre; if lead { mk((k: "text")) }; initial })
       pad(left: width, par(if all-fit { first } else { first + linebreak(justify: s.justify) }))
     },
   )
@@ -110,40 +119,45 @@
   { marker; align(center, text(font: s.heading_font, size: 1.3em, glyph)) },
 )
 
-#let block-of(b, lead: false) = {
+// `pre` is invisible content (a page marker) placed inside the block's first
+// line, so it reports the page the block starts on.
+#let block-of(b, lead: false, pre: none) = {
   if b.t == "p" {
     let amount = if b.at("indent", default: false) { indent } else { 0pt }
     let align-to = b.at("align", default: "start")
     let body = if b.at("drop", default: none) != none {
-      dropcap(b.drop, b.words, lead: lead)
+      dropcap(b.drop, b.words, lead: lead, pre: pre)
     } else {
-      par(first-line-indent: (amount: amount, all: true), { if lead { mk((k: "text")) }; runs(b.runs) })
+      par(first-line-indent: (amount: amount, all: true), { pre; if lead { mk((k: "text")) }; runs(b.runs) })
     }
     if align-to == "center" { align(center, body) } else { body }
   } else if b.t == "h" {
     block(sticky: true, above: line-pitch, below: line-pitch - gap, width: 100%, align(
       center,
-      text(font: s.heading_font, weight: "semibold", { mk((k: "head")); runs(b.runs) }),
+      text(font: s.heading_font, weight: "semibold", { pre; mk((k: "head")); runs(b.runs) }),
     ))
   } else if b.t == "break" {
-    let marker = mk((k: "break", ornament: b.ornament))
+    let marker = { pre; mk((k: "break", ornament: b.ornament)) }
     if b.ornament { glyph-line(s.scene_break_glyph, marker: marker) } else {
       block(sticky: true, height: body-size, above: gap, below: gap, width: 100%, marker)
     }
   } else if b.t == "quote" {
-    pad(x: indent, b.blocks.map(block-of).join())
+    pad(x: indent, b.blocks.enumerate().map(((j, x)) => block-of(x, pre: if j == 0 { pre })).join())
   } else if b.t == "list" {
-    let items = b.items.map(item => item.map(block-of).join())
+    let items = b.items.enumerate().map(((i, item)) => item
+      .enumerate()
+      .map(((j, x)) => block-of(x, pre: if i == 0 and j == 0 { pre }))
+      .join())
     if b.ordered { enum(..items) } else { list(..items) }
   }
 }
 
 // The first paragraph after a heading carries a marker, so preflight can
 // tell when the two land on different pages. `lead` marks the first block.
-#let blocks(bs, lead: false) = {
+#let blocks(bs, lead: false, marks: false) = {
   let prev = if lead { "h" } else { none }
-  for b in bs {
-    block-of(b, lead: prev == "h")
+  for (i, b) in bs.enumerate() {
+    block-of(b, lead: prev == "h", pre: if marks { page-mark(i) })
     prev = b.t
   }
 }
@@ -249,10 +263,11 @@
   start-page(if c.recto { "recto" } else { "next" })
   mark-start((kind: "chapter", title: c.title, heads: true, folio: true, folios: "1"))
   if c.at("reset_folio", default: false) { counter(page).update(1) }
+  chapter-count.step()
   [#metadata(c.title) <toc>]
   v(inch(s.chapter_sink_in))
   chapter-heading(c)
-  blocks(c.blocks, lead: true)
+  blocks(c.blocks, lead: true, marks: s.at("page_marks", default: false))
   mk((k: "end", chapter: c.title))
   mark-end
 }
@@ -261,8 +276,9 @@
   start-page("recto")
   mark-start((kind: "part", title: p.title, heads: false, folio: false, folios: "1"))
   if p.at("reset_folio", default: false) { counter(page).update(1) }
+  part-count.step()
   v(1fr)
-  align(center, text(font: s.heading_font, size: 2.2em, weight: "semibold", p.title))
+  align(center, text(font: s.heading_font, size: 2.2em, weight: "semibold", { if s.at("page_marks", default: false) { part-mark }; p.title }))
   v(2fr)
   mark-end
 }

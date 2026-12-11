@@ -46,6 +46,7 @@ fn inputs() -> PrintInputs {
         matter: Vec::new(),
         trim_in: (5.0, 8.0),
         year: 2026,
+        page_source: None,
     }
 }
 

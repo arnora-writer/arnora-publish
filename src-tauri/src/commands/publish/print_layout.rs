@@ -48,6 +48,9 @@ pub struct PrintSettings {
     pub running_heads: RunningHeads,
     pub small_caps_running_heads: bool,
     pub blank_last_page: bool,
+    /// Ask the template for page markers on chapter blocks (an EPUB's print
+    /// page list reads them). Off for ordinary PDFs.
+    pub page_marks: bool,
 }
 
 /// Where a section's first page falls.
@@ -246,6 +249,9 @@ pub struct PrintInputs {
     pub matter: Vec<MatterItem>,
     pub trim_in: (f32, f32),
     pub year: i32,
+    /// For an ebook: the print edition its page list comes from
+    /// (`ebook.page_numbers_from`), gathered ready to lay out.
+    pub page_source: Option<Box<PrintInputs>>,
 }
 
 impl PrintInputs {
@@ -979,6 +985,7 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
             running_heads: preset.running_heads,
             small_caps_running_heads: preset.small_caps_running_heads,
             blank_last_page,
+            page_marks: false,
         },
         sections,
     }

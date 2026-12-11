@@ -453,6 +453,7 @@ fn ornament_breaks_off_and_blank_glyphs_leave_space() {
     let ctx = Ctx {
         glyph: "  ",
         ornament_image: false,
+        page_breaks: None,
     };
     assert_eq!(ctx.scene_break(), "<hr class=\"scene-space\"/>");
     let mut out = String::new();
@@ -925,6 +926,7 @@ fn large_inline_images_are_flagged() {
     let extras = Extras {
         cover: None,
         ornament_png: Some(vec![0; 6_000_000]),
+        ..Default::default()
     };
     let pkg = build_package(&inputs, extras, MODIFIED).unwrap();
     assert!(pkg
@@ -1085,4 +1087,147 @@ fn ebook_preflight_turns_warnings_into_issues_and_blocks_a_bad_isbn() {
         crate::commands::publish::preflight::blocking_message(&epub_preflight(&inputs, &pkg))
             .is_none()
     );
+}
+
+// ----------------------------------------------------------------------------
+// Print page numbers, Kobo copy and the EPUB 2 guide
+// ----------------------------------------------------------------------------
+
+fn with_print_edition(isbn: Option<&str>) -> (Connection, Uuid, Uuid) {
+    let (conn, book_id) = setup();
+    seed(&conn, book_id);
+    let mut print = create_edition_in(&conn, &book_id, "Paperback", EditionKind::Paperback).unwrap();
+    print.trim_size = Some("5x8".into());
+    print.isbn = isbn.map(String::from);
+    update_edition(&conn, &print).unwrap();
+    (conn, book_id, print.id)
+}
+
+#[test]
+fn print_page_numbers_come_from_the_chosen_print_edition() {
+    let (conn, book_id, print_id) = with_print_edition(Some("978-1-23456-789-7"));
+    let id = epub_edition(&conn, book_id, |e| {
+        e.settings.ebook.page_numbers_from = Some(print_id);
+    });
+    let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    assert!(inputs.page_source.is_some());
+
+    // The preview leaves them out: they need a print layout.
+    let preview = build_epub_package(&inputs, MODIFIED).unwrap();
+    assert!(!preview.nav.contains("page-list"));
+
+    let pkg = crate::commands::publish::build_epub_export(&inputs, MODIFIED).unwrap();
+    assert!(pkg.warnings.iter().all(|w| !w.contains("page numbers")));
+    assert!(pkg.nav.contains("<nav epub:type=\"page-list\""));
+    // Page 1 is the first part page; chapter one starts on the next.
+    assert!(doc(&pkg, "part-01")
+        .body
+        .contains("<span epub:type=\"pagebreak\" role=\"doc-pagebreak\" id=\"page-1\" aria-label=\"1\">"));
+    assert!(doc(&pkg, "chapter-001")
+        .body
+        .contains("id=\"page-2\" aria-label=\"2\""));
+    // Every listed page points at a marker that exists.
+    let page_list = &pkg.nav[pkg.nav.find("epub:type=\"page-list\"").unwrap()..];
+    let listed = page_list.matches("<li><a href=").count();
+    let markers: usize = pkg
+        .docs
+        .iter()
+        .map(|d| d.body.matches("epub:type=\"pagebreak\"").count())
+        .sum();
+    assert_eq!(listed, markers);
+    assert!(listed >= 3, "{listed} pages listed");
+    assert!(pkg
+        .opf
+        .contains("<dc:source id=\"src-id\">urn:isbn:9781234567897</dc:source>"));
+    assert!(pkg
+        .opf
+        .contains("<meta property=\"schema:accessibilityFeature\">printPageNumbers</meta>"));
+}
+
+#[test]
+fn a_missing_print_edition_is_a_warning() {
+    let (conn, book_id, print_id) = with_print_edition(None);
+    let id = epub_edition(&conn, book_id, |e| {
+        e.settings.ebook.page_numbers_from = Some(print_id);
+    });
+    crate::db::publish::delete_edition(&conn, &print_id).unwrap();
+    let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    assert!(inputs.page_source.is_none());
+    let pkg = crate::commands::publish::build_epub_export(&inputs, MODIFIED).unwrap();
+    assert!(pkg
+        .warnings
+        .iter()
+        .any(|w| w.starts_with("Print page numbers were left out")));
+    assert!(!pkg.nav.contains("page-list"));
+    assert!(!pkg.opf.contains("dc:source"));
+}
+
+#[test]
+fn print_numbers_without_an_isbn_skip_dc_source() {
+    let (conn, book_id, print_id) = with_print_edition(None);
+    let id = epub_edition(&conn, book_id, |e| {
+        e.settings.ebook.page_numbers_from = Some(print_id);
+    });
+    let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    let pkg = crate::commands::publish::build_epub_export(&inputs, MODIFIED).unwrap();
+    assert!(pkg.nav.contains("page-list"));
+    assert!(!pkg.opf.contains("dc:source"));
+}
+
+#[test]
+fn the_guide_repeats_the_landmarks_for_epub_2_readers() {
+    let pkg = sample(|_| {});
+    assert!(pkg.opf.contains("<guide>\n"));
+    assert!(pkg
+        .opf
+        .contains("<reference type=\"text\" title=\"Start reading\" href=\"part-01.xhtml\"/>"));
+    assert!(pkg.opf.contains("<reference type=\"toc\" title=\"Contents\""));
+}
+
+#[test]
+fn a_kobo_copy_is_written_beside_the_epub() {
+    let dir = tempfile::tempdir().unwrap();
+    let inputs = sample_inputs(|e| e.settings.ebook.kobo_copy = true);
+    let path = dir.path().join("Ledger.epub").display().to_string();
+    let report = crate::commands::publish::write_ebook(&inputs, MODIFIED, &path, None).unwrap();
+    let kobo = report.kobo_path.clone().unwrap();
+    assert!(kobo.ends_with("Ledger.kepub.epub"));
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&kobo).unwrap()).unwrap();
+    let mut chapter = String::new();
+    zip.by_name("OEBPS/chapter-001.xhtml")
+        .unwrap()
+        .read_to_string(&mut chapter)
+        .unwrap();
+    assert!(chapter.contains("<div id=\"book-columns\"><div id=\"book-inner\">"));
+    assert!(chapter.contains("<span class=\"koboSpan\" id=\"kobo.1.1\">"));
+    // The store copy stays plain.
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
+    let mut plain = String::new();
+    zip.by_name("OEBPS/chapter-001.xhtml")
+        .unwrap()
+        .read_to_string(&mut plain)
+        .unwrap();
+    assert!(!plain.contains("koboSpan"));
+
+    let none = sample_inputs(|_| {});
+    let report = crate::commands::publish::write_ebook(&none, MODIFIED, &path, None).unwrap();
+    assert!(report.kobo_path.is_none());
+}
+
+/// Writes an EPUB with print page numbers and its Kobo copy for a manual
+/// check (EPUBCheck, Apple Books, a Kobo):
+/// `ARNORA_SAMPLE_DIR=dir cargo test --lib write_page_list_sample -- --ignored`.
+#[test]
+#[ignore]
+fn write_page_list_sample() {
+    let dir = std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR");
+    let (conn, book_id, print_id) = with_print_edition(Some("978-1-23456-789-7"));
+    let id = epub_edition(&conn, book_id, |e| {
+        e.settings.ebook.page_numbers_from = Some(print_id);
+        e.settings.ebook.kobo_copy = true;
+    });
+    let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    let path = std::path::Path::new(&dir).join("page-list-sample.epub");
+    crate::commands::publish::write_ebook(&inputs, MODIFIED, &path.display().to_string(), None)
+        .unwrap();
 }

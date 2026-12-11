@@ -10,6 +10,8 @@ pub mod epub;
 pub mod epubcheck;
 pub mod export_all;
 pub mod ir;
+pub mod kepub;
+pub mod page_list;
 pub mod platform;
 pub mod preflight;
 pub mod preview;
@@ -530,33 +532,92 @@ pub async fn preview_print_edition(
 // Retail EPUB
 // ============================================================================
 
-fn epub_package(
+/// An ebook edition's inputs and the package's modified date.
+fn epub_inputs(
     state: &State<'_, AppState>,
     edition_id: &str,
-) -> CmdResult<(epub::EpubPackage, Vec<preflight::Issue>)> {
+) -> CmdResult<(print_layout::PrintInputs, String)> {
     use chrono::Datelike;
     let id = parse_id(edition_id)?;
     let now = chrono::Utc::now();
     let inputs = with_conn(state, |conn| epub::gather_inputs(conn, &id, now.year()))?;
-    let pkg = build_epub_package(&inputs, &now.format("%Y-%m-%dT%H:%M:%SZ").to_string())?;
-    let issues = epub_preflight(&inputs, &pkg);
-    Ok((pkg, issues))
+    Ok((inputs, now.format("%Y-%m-%dT%H:%M:%SZ").to_string()))
 }
 
-/// Read the cover, draw the ornament and build the package.
+/// Read the cover, draw the ornament and build the package. This is the
+/// preview's package: print page numbers need a print layout, so only
+/// [`build_epub_export`] adds them.
 pub fn build_epub_package(
     inputs: &print_layout::PrintInputs,
     modified: &str,
 ) -> CmdResult<epub::EpubPackage> {
+    package_with(inputs, modified, false)
+}
+
+/// The package as exported: with print page numbers when the edition asks
+/// for them (laying out that print edition first).
+pub fn build_epub_export(
+    inputs: &print_layout::PrintInputs,
+    modified: &str,
+) -> CmdResult<epub::EpubPackage> {
+    package_with(inputs, modified, true)
+}
+
+fn package_with(
+    inputs: &print_layout::PrintInputs,
+    modified: &str,
+    page_list: bool,
+) -> CmdResult<epub::EpubPackage> {
     let mut warnings = Vec::new();
+    let (page_breaks, page_source_isbn) = if page_list {
+        print_page_breaks(inputs, &mut warnings)
+    } else {
+        (None, None)
+    };
     let extras = epub::Extras {
         cover: epub::read_cover(inputs, &mut warnings),
         ornament_png: epub::ornament_for(&inputs.preset, &mut warnings),
+        page_breaks,
+        page_source_isbn,
     };
     let mut pkg = epub::build_package(inputs, extras, modified)?;
     warnings.append(&mut pkg.warnings);
     pkg.warnings = warnings;
     Ok(pkg)
+}
+
+/// Page breaks from the print edition the ebook names, and its ISBN. A
+/// problem is a warning: the EPUB is still written, without page numbers.
+fn print_page_breaks(
+    inputs: &print_layout::PrintInputs,
+    warnings: &mut Vec<String>,
+) -> (Option<page_list::PageBreaks>, Option<String>) {
+    if inputs.edition.settings.ebook.page_numbers_from.is_none() {
+        return (None, None);
+    }
+    let Some(source) = inputs.page_source.as_deref() else {
+        warnings.push(
+            "Print page numbers were left out: the print edition chosen for them is gone or has no trim size. Choose another in Book setup."
+                .into(),
+        );
+        return (None, None);
+    };
+    match page_list::print_page_marks(source) {
+        Ok(marks) if !marks.is_empty() => (
+            Some(page_list::page_breaks(&marks)),
+            source
+                .edition
+                .isbn
+                .as_deref()
+                .map(|i| i.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>())
+                .filter(|i| !i.is_empty()),
+        ),
+        Ok(_) => (None, None),
+        Err(e) => {
+            warnings.push(format!("Print page numbers were left out: {e}"));
+            (None, None)
+        }
+    }
 }
 
 /// Preflight for an ebook: a mistyped ISBN is an error (stores reject it);
@@ -592,7 +653,9 @@ pub async fn preview_epub_edition(
     edition_id: String,
     state: State<'_, AppState>,
 ) -> CmdResult<EpubPreview> {
-    let (pkg, preflight) = epub_package(&state, &edition_id)?;
+    let (inputs, modified) = epub_inputs(&state, &edition_id)?;
+    let pkg = build_epub_package(&inputs, &modified)?;
+    let preflight = epub_preflight(&inputs, &pkg);
     Ok(EpubPreview {
         html: epub::preview_html(&pkg),
         document_count: pkg.docs.len(),
@@ -612,6 +675,8 @@ pub struct EpubReport {
     pub warnings: Vec<String>,
     pub epubcheck: Option<epubcheck::Report>,
     pub epubcheck_hint: Option<String>,
+    /// The Kobo sideload copy, when the edition asks for one.
+    pub kobo_path: Option<String>,
 }
 
 /// Validate a written EPUB and fold the result into a report.
@@ -637,25 +702,47 @@ pub async fn export_epub(
     path: String,
     state: State<'_, AppState>,
 ) -> CmdResult<EpubReport> {
-    let (pkg, issues) = epub_package(&state, &edition_id)?;
-    if let Some(message) = preflight::blocking_message(&issues) {
-        return Err(message);
-    }
+    let (inputs, modified) = epub_inputs(&state, &edition_id)?;
     let paths = library::epubcheck_paths(&state);
     tauri::async_runtime::spawn_blocking(move || {
-        epub::write_epub(&pkg, &path)?;
-        let mut report = EpubReport {
-            path,
-            document_count: pkg.docs.len(),
-            warnings: pkg.warnings,
-            epubcheck: None,
-            epubcheck_hint: None,
-        };
-        validate_into(&mut report, epubcheck::find(&paths));
-        Ok(report)
+        write_ebook(&inputs, &modified, &path, epubcheck::find(&paths))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Build, preflight and write an EPUB (and its Kobo copy when asked for),
+/// then run EPUBCheck on it. Errors in preflight stop the export.
+pub fn write_ebook(
+    inputs: &print_layout::PrintInputs,
+    modified: &str,
+    path: &str,
+    tool: Option<epubcheck::Tool>,
+) -> CmdResult<EpubReport> {
+    let pkg = build_epub_export(inputs, modified)?;
+    let issues = epub_preflight(inputs, &pkg);
+    if let Some(message) = preflight::blocking_message(&issues) {
+        return Err(message);
+    }
+    epub::write_epub(&pkg, path)?;
+    let mut report = EpubReport {
+        path: path.to_string(),
+        document_count: pkg.docs.len(),
+        warnings: pkg.warnings.clone(),
+        epubcheck: None,
+        epubcheck_hint: None,
+        kobo_path: None,
+    };
+    if inputs.edition.settings.ebook.kobo_copy {
+        match epub::write_kepub(&pkg, path) {
+            Ok(p) => report.kobo_path = Some(p),
+            Err(e) => report
+                .warnings
+                .push(format!("The Kobo copy wasn't written: {e}")),
+        }
+    }
+    validate_into(&mut report, tool);
+    Ok(report)
 }
 
 /// Export every edition of the open book into `folder`: print PDFs with
