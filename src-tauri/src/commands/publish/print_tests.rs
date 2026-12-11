@@ -1603,3 +1603,79 @@ fn write_series_samples() {
     crate::commands::publish::epub::write_epub(&pkg, dir.join("series.epub").to_str().unwrap())
         .unwrap();
 }
+
+/// Each text run on a page with its baseline (y, in pt from the top).
+fn text_lines(frame: &Frame, dy: f64, out: &mut Vec<(f64, String)>) {
+    for (pos, item) in frame.items() {
+        match item {
+            FrameItem::Group(group) => text_lines(
+                &group.frame,
+                dy + pos.y.to_pt() + group.transform.ty.to_pt(),
+                out,
+            ),
+            FrameItem::Text(text) => out.push((dy + pos.y.to_pt(), text.text.to_string())),
+            _ => {}
+        }
+    }
+}
+
+fn baseline_of(lines: &[(f64, String)], needle: &str) -> f64 {
+    lines
+        .iter()
+        .find(|(_, t)| t.contains(needle))
+        .unwrap_or_else(|| panic!("no {needle:?} in {lines:?}"))
+        .0
+}
+
+#[test]
+fn a_short_opening_paragraph_leaves_no_gap_under_the_drop_cap() {
+    let (conn, book_id) = setup();
+    let one = "<p>The river was the problem.</p><p>Or, more precisely, the river was where the problem was.</p>";
+    let two = "<p>The hay barn was dark and warm and smelled of straw, which is a smell made of other smells.</p><p>Plainly the best room she had been in.</p>";
+    let long = format!("<p>{}</p><p>Afterwards the kettle sang.</p>", PROSE[1]);
+    for (pos, (title, html)) in [("One", one), ("Two", two), ("Three", long.as_str())]
+        .into_iter()
+        .enumerate()
+    {
+        let ch = add_chapter(&conn, book_id, title, pos as i32, false);
+        add_scene(&conn, ch, 0, html);
+    }
+    let id = edition(&conn, book_id, EditionKind::Paperback, |e| {
+        e.preset_id = Some(Uuid::parse_str(crate::db::publish::STARGAZER_PRESET_ID).unwrap());
+    });
+    let inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    let pitch = inputs.preset.leading_pt.max(inputs.preset.body_size_pt) as f64;
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let doc = &layout.document;
+    let page_with = |needle: &str| {
+        (0..layout.page_count)
+            .find(|&p| squash(&page_text(doc, p)).contains(needle))
+            .unwrap()
+    };
+    let lines_on = |page: usize| {
+        let mut lines = vec![];
+        text_lines(&doc.pages()[page].frame, 0.0, &mut lines);
+        lines
+    };
+    // One line: the next paragraph starts on the very next line.
+    let lines = lines_on(page_with("problem."));
+    let gap = baseline_of(&lines, "Or,") - baseline_of(&lines, "problem.");
+    assert!(
+        gap < pitch * 1.5,
+        "one-line opener: {gap}pt for a {pitch}pt line"
+    );
+    // Two lines: the initial spans two lines, and the next paragraph follows.
+    let lines = lines_on(page_with("Plainly"));
+    let gap = baseline_of(&lines, "Plainly") - baseline_of(&lines, "barn");
+    assert!(
+        gap < pitch * 2.5,
+        "two-line opener: {gap}pt for a {pitch}pt line"
+    );
+    // A long paragraph still wraps three lines beside the initial.
+    let lines = lines_on(page_with("Afterwards"));
+    let gap = baseline_of(&lines, "Afterwards") - baseline_of(&lines, "meant");
+    assert!(
+        gap > pitch * 3.5,
+        "long opener: {gap}pt for a {pitch}pt line"
+    );
+}

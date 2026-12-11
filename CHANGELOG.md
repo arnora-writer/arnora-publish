@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+### Bug Fixes
+
+- A chapter whose first paragraph is shorter than its drop cap no longer leaves a gap
+  under the initial. The initial shrinks to the lines the paragraph fills, and a
+  one-line paragraph gets a raised initial instead.
+
 ## [0.3.2] - 2026-12-11
 
 ### Features

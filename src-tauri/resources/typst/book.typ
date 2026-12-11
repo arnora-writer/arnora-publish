@@ -107,6 +107,23 @@
   let first = pieces.slice(0, k).join([ ])
   let rest = pieces.slice(k)
   let all-fit = rest.len() == 0
+  // A paragraph shorter than the initial would leave a gap under it, so the
+  // initial shrinks to the lines the words fill, and a one-line paragraph
+  // gets a raised initial that sits on its first line.
+  if all-fit and lines > 1 {
+    let used-height = measure(block(width: side, par(first))).height
+    let used = calc.max(1, calc.round((used-height + gap) / line-pitch))
+    if used < lines {
+      if used > 1 { return dropcap(letter, words, lines: used, lead: lead, pre: pre) }
+      return par({
+        pre
+        if lead { mk((k: "text")) }
+        box(initial)
+        h(0.04em)
+        first
+      })
+    }
+  }
   block(
     width: 100%,
     height: if all-fit { lines * line-pitch - gap } else { auto },
