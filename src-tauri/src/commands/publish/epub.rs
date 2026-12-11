@@ -433,6 +433,13 @@ fn runs_html(runs: &[PrintRun]) -> String {
             out.push_str("<br/>");
             continue;
         }
+        if let Some(note) = &run.note {
+            out.push_str(&format!(
+                "<sup><a class=\"noteref\" epub:type=\"noteref\" role=\"doc-noteref\" id=\"r{n}\" href=\"#n{n}\">{n}</a></sup>",
+                n = note.n
+            ));
+            continue;
+        }
         if run.text.is_empty() {
             continue;
         }
@@ -540,8 +547,45 @@ fn blocks_html(blocks: &[PrintBlock], ctx: &Ctx, out: &mut String) {
                     out.push_str(&format!("<p class=\"{}\">{inner}</p>\n", classes.join(" ")));
                 }
             }
-            PrintBlock::H { runs } => {
-                out.push_str(&format!("<h2>{}</h2>\n", runs_html(runs)));
+            PrintBlock::H { runs, level } => {
+                let tag = if *level <= 3 { "h2" } else { "h3" };
+                out.push_str(&format!("<{tag}>{}</{tag}>\n", runs_html(runs)));
+            }
+            PrintBlock::Image {
+                file, alt, caption, ..
+            } => {
+                out.push_str(&format!(
+                    "<figure class=\"figure\">\n<img src=\"{}\" alt=\"{}\"/>\n",
+                    escape(file),
+                    escape(alt)
+                ));
+                if !caption.is_empty() {
+                    out.push_str(&format!(
+                        "<figcaption>{}</figcaption>\n",
+                        runs_html(caption)
+                    ));
+                }
+                out.push_str("</figure>\n");
+            }
+            PrintBlock::Notes { notes } => {
+                out.push_str("<section class=\"endnotes\" epub:type=\"endnotes\" role=\"doc-endnotes\">\n<h2>Notes</h2>\n<ol>\n");
+                for note in notes {
+                    out.push_str(&format!("<li id=\"n{}\" epub:type=\"endnote\">", note.n));
+                    let last = note.paragraphs.len().saturating_sub(1);
+                    for (i, p) in note.paragraphs.iter().enumerate() {
+                        out.push_str("<p>");
+                        out.push_str(&runs_html(p));
+                        if i == last {
+                            out.push_str(&format!(
+                                " <a class=\"backlink\" href=\"#r{}\" role=\"doc-backlink\" aria-label=\"Back to text\">\u{21A9}\u{FE0E}</a>",
+                                note.n
+                            ));
+                        }
+                        out.push_str("</p>");
+                    }
+                    out.push_str("</li>\n");
+                }
+                out.push_str("</ol>\n</section>\n");
             }
             PrintBlock::Verse { lines, stanza } => {
                 let class = if *stanza { "verse stanza" } else { "verse" };
@@ -657,9 +701,10 @@ pub fn build_css(preset: &PresetSettings, hyphenate: bool, embed_fonts: bool) ->
 p {{\n  margin: 0;\n  text-indent: 1.2em;\n  text-align: {align};\n  -webkit-hyphens: {hyphens};\n  -epub-hyphens: {hyphens};\n  hyphens: {hyphens};\n  orphans: 2;\n  widows: 2;\n}}\n\
 p.noindent {{\n  text-indent: 0;\n}}\n\
 p.center, .center {{\n  text-indent: 0;\n  text-align: center;\n}}\n\
-h1, h2 {{\n{heading_family}  font-weight: normal;\n  line-height: 1.25;\n  text-indent: 0;\n  -webkit-hyphens: none;\n  hyphens: none;\n  page-break-after: avoid;\n  break-after: avoid;\n}}\n\
+h1, h2, h3 {{\n{heading_family}  font-weight: normal;\n  line-height: 1.25;\n  text-indent: 0;\n  -webkit-hyphens: none;\n  hyphens: none;\n  page-break-after: avoid;\n  break-after: avoid;\n}}\n\
 h1 {{\n  font-size: 1.5em;\n  text-align: {heading_align};\n  margin: {sink_em:.1}em 0 1.5em;\n}}\n\
 h2 {{\n  font-size: 1.15em;\n  text-align: {heading_align};\n  margin: 1.5em 0 0.75em;\n}}\n\
+h3 {{\n  font-size: 1em;\n  font-style: italic;\n  text-align: {heading_align};\n  margin: 1.2em 0 0.5em;\n}}\n\
 .chapter-number {{\n  display: block;\n  font-size: 0.7em;\n  letter-spacing: 0.08em;\n  margin-bottom: 0.4em;\n}}\n\
 .chapter-title {{\n  display: block;\n}}\n\
 h1 .ornament {{\n  display: block;\n  height: 1em;\n  width: auto;\n  margin: 0 auto 0.5em;\n}}\n\
@@ -695,7 +740,16 @@ section.contents li.part {{\n  margin-top: 1em;\n  font-variant: small-caps;\n}}
 section.contents li li {{\n  margin-left: 1.5em;\n}}\n\
 section.part h1 {{\n  text-align: center;\n  margin-top: 30%;\n}}\n\
 section.cover {{\n  text-align: center;\n  margin: 0;\n  padding: 0;\n}}\n\
-section.cover img {{\n  max-width: 100%;\n  max-height: 100%;\n}}\n"
+section.cover img {{\n  max-width: 100%;\n  max-height: 100%;\n}}\n\
+figure.figure {{\n  margin: 1.2em 0;\n  text-align: center;\n  page-break-inside: avoid;\n  break-inside: avoid;\n}}\n\
+figure.figure img {{\n  max-width: 100%;\n  max-height: 90vh;\n}}\n\
+figcaption {{\n  font-size: 0.85em;\n  font-style: italic;\n  text-align: center;\n  margin-top: 0.4em;\n}}\n\
+sup {{\n  font-size: 0.7em;\n  line-height: 0;\n  vertical-align: super;\n}}\n\
+a.noteref {{\n  text-decoration: none;\n}}\n\
+section.endnotes {{\n  margin-top: 2em;\n  font-size: 0.9em;\n}}\n\
+section.endnotes ol {{\n  margin-left: 1.5em;\n}}\n\
+section.endnotes p {{\n  text-indent: 0;\n  text-align: left;\n  margin-bottom: 0.4em;\n}}\n\
+a.backlink {{\n  text-decoration: none;\n}}\n"
     ));
     css
 }
@@ -1461,6 +1515,20 @@ pub fn build_package(
     let ebook = &inputs.edition.settings.ebook;
     let mut assets: Vec<Asset> = Vec::new();
 
+    for (i, (file, bytes)) in doc.files.iter().enumerate() {
+        let media_type = if file.ends_with(".png") {
+            "image/png"
+        } else {
+            "image/jpeg"
+        };
+        assets.push(Asset {
+            id: format!("img-{}", i + 1),
+            href: file.clone(),
+            media_type: media_type.into(),
+            properties: None,
+            bytes: bytes.clone(),
+        });
+    }
     let ornament_image = extras.ornament_png.is_some();
     if let Some(png) = extras.ornament_png {
         assets.push(Asset {

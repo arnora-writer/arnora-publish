@@ -4,12 +4,14 @@
 //! once (Kindling's `transform_text_in_context`), so the Typst and EPUB
 //! renderers stay consistent and never parse HTML themselves.
 //!
-//! Variants for content the importers can't express yet (epigraphs, letters, images,
-//! explicit page breaks) are added when a source produces them: the `.docx`
-//! importer and the matter editor in later phases.
+//! Images (`<img src="asset:…">`, stored in the book file's `assets` table) and
+//! notes (`<arnora-note>`, with `<arnora-np/>` between a note's paragraphs)
+//! come from the manuscript importers. Variants for content the importers
+//! can't express yet (letters, explicit page breaks) are added when a source
+//! produces them.
 
 use crate::db::publish::{print_flags_map, FlagTarget, PrintOverrides};
-use crate::kindling_derived::html::{html_events, HtmlEvent};
+use crate::kindling_derived::html::{html_events_with_attrs, HtmlEvent};
 use crate::kindling_derived::typography::transform_text_in_context;
 use crate::kindling_derived::xml_text::LINE_BREAK_CONTROLS;
 use rusqlite::Connection;
@@ -55,6 +57,12 @@ pub enum Inline {
     /// A line end in the source that prose joins up with a space and poetry
     /// keeps as a line break: a soft-wrapped Markdown line, stored as U+2028.
     SourceLine,
+    /// A footnote or endnote, at the place its number goes. Print sets it as
+    /// a footnote or a chapter endnote (the design's `notes`); the ebook
+    /// always links it to an endnote.
+    Note {
+        paragraphs: Vec<Vec<Inline>>,
+    },
 }
 
 /// The character the importers store for a [`Inline::SourceLine`].
@@ -104,6 +112,18 @@ pub enum Block {
     List {
         ordered: bool,
         items: Vec<Vec<Block>>,
+    },
+    /// An image from the manuscript, with its caption.
+    Image {
+        /// The image's row in the book file's `assets` table.
+        asset: Uuid,
+        /// Text alternative for the ebook; empty for a decorative image.
+        alt: String,
+        caption: Vec<Inline>,
+        /// The width the manuscript gave it, in inches (Word's own size).
+        /// `None` fills the text width.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        width_in: Option<f32>,
     },
 }
 
@@ -168,12 +188,27 @@ enum Frame {
 enum PendingKind {
     Paragraph,
     Heading(u8),
+    /// A `<figcaption>`: becomes the caption of the image just before it.
+    Caption,
 }
 
-struct RawRun {
-    /// `None` is a `<br>`.
-    text: Option<String>,
-    marks: [bool; 5],
+enum RawRun {
+    Text(String, [bool; 5]),
+    /// A `<br>`.
+    Break,
+    Note(Vec<Vec<Inline>>),
+}
+
+/// A note being read: the paragraph runs it interrupted, and its own
+/// finished paragraphs.
+struct OpenNote {
+    outer: Vec<RawRun>,
+    paragraphs: Vec<Vec<Inline>>,
+}
+
+/// `<img src="asset:…">` → the asset id.
+fn asset_id(src: &str) -> Option<Uuid> {
+    Uuid::parse_str(src.trim().strip_prefix("asset:")?).ok()
 }
 
 struct Builder {
@@ -184,6 +219,9 @@ struct Builder {
     marks: [u32; 5],
     /// An empty paragraph since the last block.
     gap: bool,
+    notes: Vec<OpenNote>,
+    /// Inside `<figure>`: a `<figcaption>` there captions its image.
+    in_figure: bool,
 }
 
 impl Builder {
@@ -194,6 +232,8 @@ impl Builder {
             runs: Vec::new(),
             marks: [0; 5],
             gap: false,
+            notes: Vec::new(),
+            in_figure: false,
         }
     }
 
@@ -221,6 +261,20 @@ impl Builder {
         }
         let block = match kind {
             PendingKind::Heading(level) => Block::Heading { level, inlines },
+            PendingKind::Caption => {
+                let in_figure = self.in_figure;
+                if let Some(Block::Image { caption, .. }) = self.last_block_mut() {
+                    if caption.is_empty() && in_figure {
+                        *caption = inlines;
+                        return true;
+                    }
+                }
+                Block::Paragraph {
+                    inlines,
+                    indent: Indent::FirstLine,
+                    gap_before: self.gap,
+                }
+            }
             PendingKind::Paragraph if is_scene_break_marker(&plain_text(&inlines)) => {
                 Block::SceneBreak {
                     overrides: PrintOverrides::default(),
@@ -235,6 +289,13 @@ impl Builder {
         };
         self.push_block(block);
         true
+    }
+
+    fn last_block_mut(&mut self) -> Option<&mut Block> {
+        match self.frames.last_mut()? {
+            Frame::Root(blocks) | Frame::Quote(blocks) | Frame::Item(blocks) => blocks.last_mut(),
+            Frame::List { items, .. } => items.last_mut()?.last_mut(),
+        }
     }
 
     /// Pop the top frame and attach it to its parent. Never pops the root.
@@ -287,6 +348,9 @@ impl Builder {
     }
 
     fn finish(mut self) -> Vec<Block> {
+        while !self.notes.is_empty() {
+            self.close_note();
+        }
         self.flush();
         while self.frames.len() > 1 {
             self.close_top();
@@ -298,6 +362,37 @@ impl Builder {
     }
 }
 
+impl Builder {
+    fn open_note(&mut self) {
+        let outer = std::mem::take(&mut self.runs);
+        self.notes.push(OpenNote {
+            outer,
+            paragraphs: Vec::new(),
+        });
+    }
+
+    fn note_paragraph(&mut self) {
+        let runs = std::mem::take(&mut self.runs);
+        if let Some(note) = self.notes.last_mut() {
+            let inlines = typeset(runs);
+            if !inlines.is_empty() {
+                note.paragraphs.push(inlines);
+            }
+        }
+    }
+
+    fn close_note(&mut self) {
+        self.note_paragraph();
+        let Some(note) = self.notes.pop() else {
+            return;
+        };
+        self.runs = note.outer;
+        if !note.paragraphs.is_empty() {
+            self.runs.push(RawRun::Note(note.paragraphs));
+        }
+    }
+}
+
 /// Apply typography to raw runs and turn them into trimmed, merged inlines.
 /// Each chunk is transformed knowing its neighbours, as Kindling's exporters did
 /// do, so a quote next to italic text still curls the right way.
@@ -305,14 +400,26 @@ fn typeset(runs: Vec<RawRun>) -> Vec<Inline> {
     let mut inlines: Vec<Inline> = Vec::new();
     let mut prev: Option<char> = None;
     for (i, run) in runs.iter().enumerate() {
-        let Some(text) = &run.text else {
-            inlines.push(Inline::LineBreak);
-            prev = Some('\n');
-            continue;
+        let (text, marks) = match run {
+            RawRun::Break => {
+                inlines.push(Inline::LineBreak);
+                prev = Some('\n');
+                continue;
+            }
+            RawRun::Note(paragraphs) => {
+                inlines.push(Inline::Note {
+                    paragraphs: paragraphs.clone(),
+                });
+                continue;
+            }
+            RawRun::Text(text, marks) => (text, *marks),
         };
         let next = runs[i + 1..]
             .iter()
-            .find_map(|r| r.text.as_deref().filter(|t| !t.is_empty()))
+            .find_map(|r| match r {
+                RawRun::Text(t, _) if !t.is_empty() => Some(t.as_str()),
+                _ => None,
+            })
             .unwrap_or("");
         let text = transform_text_in_context(prev, text, next);
         prev = text.chars().last().or(prev);
@@ -333,7 +440,7 @@ fn typeset(runs: Vec<RawRun>) -> Vec<Inline> {
             if piece.is_empty() {
                 continue;
             }
-            let [bold, italic, strikethrough, underline, small_caps] = run.marks;
+            let [bold, italic, strikethrough, underline, small_caps] = marks;
             let next_run = Run {
                 text: piece.to_string(),
                 italic,
@@ -355,7 +462,11 @@ fn typeset(runs: Vec<RawRun>) -> Vec<Inline> {
 
 /// Drop line breaks and whitespace at either end. Empty if nothing visible.
 fn trim_inlines(mut inlines: Vec<Inline>) -> Vec<Inline> {
-    let visible = |inline: &Inline| matches!(inline, Inline::Text(r) if !r.text.trim().is_empty());
+    let visible = |inline: &Inline| match inline {
+        Inline::Text(r) => !r.text.trim().is_empty(),
+        Inline::Note { .. } => true,
+        Inline::LineBreak | Inline::SourceLine => false,
+    };
     let Some(first) = inlines.iter().position(visible) else {
         return Vec::new();
     };
@@ -379,6 +490,7 @@ pub fn plain_text(inlines: &[Inline]) -> String {
             Inline::Text(run) => run.text.as_str(),
             Inline::LineBreak => "\n",
             Inline::SourceLine => " ",
+            Inline::Note { .. } => "",
         })
         .collect()
 }
@@ -399,7 +511,7 @@ fn apply_indents(blocks: &mut [Block]) {
             }
             Block::Blockquote { blocks } => apply_indents(blocks),
             Block::List { items, .. } => items.iter_mut().for_each(|item| apply_indents(item)),
-            Block::Heading { .. } | Block::SceneBreak { .. } => {}
+            Block::Heading { .. } | Block::SceneBreak { .. } | Block::Image { .. } => {}
         }
         after_paragraph = false;
     }
@@ -439,15 +551,12 @@ fn mark_small_caps(html: &str) -> std::borrow::Cow<'_, str> {
 /// Tolerates malformed HTML the same way Kindling's exporters did.
 pub fn blocks_from_html(html: &str) -> Vec<Block> {
     let mut b = Builder::new();
-    for event in html_events(&mark_small_caps(html)) {
+    for (event, attrs) in html_events_with_attrs(&mark_small_caps(html)) {
         let (tag, ending, empty) = match event {
             HtmlEvent::Text(text) => {
                 if !text.is_empty() {
                     let marks = b.current_marks();
-                    b.runs.push(RawRun {
-                        text: Some(text),
-                        marks,
-                    });
+                    b.runs.push(RawRun::Text(text, marks));
                 }
                 continue;
             }
@@ -474,9 +583,45 @@ pub fn blocks_from_html(html: &str) -> Vec<Block> {
             continue;
         }
         match (tag.as_str(), ending) {
-            ("br", false) => {
-                let marks = b.current_marks();
-                b.runs.push(RawRun { text: None, marks });
+            ("br", false) => b.runs.push(RawRun::Break),
+            ("arnora-note", false) if !empty => b.open_note(),
+            ("arnora-note", true) => b.close_note(),
+            ("arnora-np", false) => b.note_paragraph(),
+            // Inside a note, block tags only separate its paragraphs.
+            (_, _) if !b.notes.is_empty() => {
+                if matches!(tag.as_str(), "p" | "div") && ending {
+                    b.note_paragraph();
+                }
+            }
+            ("img", false) => {
+                let attr = |name: &str| {
+                    attrs
+                        .iter()
+                        .find(|(k, _)| k == name)
+                        .map(|(_, v)| v.as_str())
+                };
+                if let Some(asset) = attr("src").and_then(asset_id) {
+                    b.flush();
+                    b.push_block(Block::Image {
+                        asset,
+                        alt: attr("alt").unwrap_or("").trim().to_string(),
+                        caption: Vec::new(),
+                        width_in: attr("data-width-in")
+                            .and_then(|w| w.trim().parse::<f32>().ok())
+                            .filter(|w| w.is_finite() && *w > 0.0),
+                    });
+                }
+            }
+            ("figure", _) => {
+                b.flush();
+                b.in_figure = !ending && !empty;
+            }
+            ("figcaption", false) if !empty => {
+                b.flush();
+                b.kind = PendingKind::Caption;
+            }
+            ("figcaption", true) => {
+                b.flush();
             }
             ("p" | "div", false) => {
                 b.flush();

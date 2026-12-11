@@ -12,8 +12,18 @@ fn manuscript_path() -> PathBuf {
     fixtures().join("markdown/manuscript.md")
 }
 
+fn ctx() -> Inlines<'static> {
+    Inlines {
+        dropped: Dropped::default(),
+        notes: HashMap::new(),
+        base: None,
+        images: Vec::new(),
+        in_note: false,
+    }
+}
+
 fn pieces(text: &str) -> Vec<Piece> {
-    inline_pieces(text, &mut Dropped::default())
+    inline_pieces(text, &mut ctx())
 }
 
 fn plain(text: &str) -> Piece {
@@ -172,11 +182,12 @@ fn text_that_only_looks_like_markup_stays_as_typed() {
 
 #[test]
 fn links_keep_their_text_and_images_and_notes_are_counted() {
-    let mut dropped = Dropped::default();
+    let mut ctx = ctx();
     let got = inline_pieces(
         "See [the *map*](https://example.com) ![pic](a.png) here[^1] and [^2](x) [^open",
-        &mut dropped,
+        &mut ctx,
     );
+    let dropped = ctx.dropped;
     assert_eq!(
         got,
         [
@@ -257,7 +268,7 @@ fn blocks_are_classified() {
             doc.document.dropped.notes,
             doc.document.dropped.comments
         ),
-        (1, 1, 1)
+        (1, 0, 1)
     );
 }
 
@@ -358,4 +369,119 @@ fn word_files_still_go_to_the_word_reader() {
     let parsed = parse_manuscript(fixtures().join("docx/word-style.docx"), None).unwrap();
     assert_eq!(parsed.source_kind, SourceKind::Docx);
     assert!(parse_manuscript(fixtures().join("missing.md"), None).is_err());
+}
+
+#[test]
+fn footnotes_are_read_with_their_paragraphs() {
+    let text = "# Book\n\n## One\n\nA claim.[^src] And *another*[^2] and an unknown one[^x].\n\n[^src]: The first source,\n  wrapped onto a lazy line.\n\n    A second paragraph, indented.\n\n[^2]: Short, with a ref[^src] inside.\n\nMore text after.\n";
+    let doc = read_markdown(text);
+    let paragraphs = &doc.document.paragraphs;
+    let body = paragraphs
+        .iter()
+        .find(|p| p.kind == ParaKind::Body)
+        .unwrap();
+    let notes: Vec<&Vec<Vec<Piece>>> = body
+        .pieces
+        .iter()
+        .filter_map(|p| match p {
+            Piece::Note(n) => Some(n),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[0].len(), 2, "two paragraphs: {:?}", notes[0]);
+    assert_eq!(
+        notes[0][0],
+        vec![plain("The first source,\u{2028}wrapped onto a lazy line.")]
+    );
+    assert_eq!(notes[0][1], vec![plain("A second paragraph, indented.")]);
+    // A reference inside a note is left out, and the unknown one counted.
+    assert_eq!(notes[1][0], vec![plain("Short, with a ref inside.")]);
+    assert_eq!(doc.document.dropped.notes, 2);
+    // The definitions aren't prose, but the line after the last one is.
+    let texts: Vec<String> = paragraphs.iter().map(|p| p.text()).collect();
+    assert!(texts.contains(&"More text after.".to_string()), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("first source")));
+    assert_eq!(body.text(), "A claim. And another and an unknown one.");
+}
+
+#[test]
+fn images_beside_the_manuscript_become_figures() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("img")).unwrap();
+    std::fs::write(
+        dir.path().join("img/harbour map.png"),
+        crate::test_images::png(30, 20, (0, 0, 0)),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("img/anim.gif"), b"GIF89a").unwrap();
+    let text = "## One\n\n![A map](img/harbour%20map.png \"The harbour, 1820\")\n\nText ![inline](<img/harbour map.png>) here.\n\n![web](https://example.com/a.png) ![gif](img/anim.gif) ![gone](img/missing.png)\n";
+    let doc = read_markdown_in(text, Some(dir.path()));
+    let kinds: Vec<ParaKind> = doc.document.paragraphs.iter().map(|p| p.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            ParaKind::Heading(2),
+            ParaKind::Figure,
+            ParaKind::Caption,
+            ParaKind::Body,
+            ParaKind::Figure,
+        ]
+    );
+    assert_eq!(doc.document.images.len(), 1, "one file, stored once");
+    let Piece::Image(image) = &doc.document.paragraphs[1].pieces[0] else {
+        panic!("expected an image");
+    };
+    assert_eq!(image.alt, "A map");
+    assert_eq!(doc.document.paragraphs[2].text(), "The harbour, 1820");
+    assert_eq!(doc.document.paragraphs[3].text(), "Text here.");
+    assert_eq!(doc.document.dropped.images, 3);
+    // Without a folder no image can be found.
+    assert_eq!(read_markdown(text).document.images.len(), 0);
+}
+
+#[test]
+fn link_targets_and_percent_escapes() {
+    assert_eq!(link_target("a.png"), ("a.png".into(), None));
+    assert_eq!(
+        link_target("<my file.png> 'Title'"),
+        ("my file.png".into(), Some("Title".into()))
+    );
+    assert_eq!(
+        link_target("a.png (Paren title)"),
+        ("a.png".into(), Some("Paren title".into()))
+    );
+    assert_eq!(link_target("<open"), ("open".into(), None));
+    assert_eq!(percent_decode("a%20b%zz%2"), "a b%zz%2");
+}
+
+#[test]
+fn a_markdown_manuscript_keeps_its_images_and_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("p.png"),
+        crate::test_images::png(10, 10, (9, 9, 9)),
+    )
+    .unwrap();
+    let path = dir.path().join("book.md");
+    std::fs::write(
+        &path,
+        "# Chapter\n\nText.[^1]\n\n![](p.png)\n\n[^1]: A note.\n",
+    )
+    .unwrap();
+    let parsed = parse_manuscript(&path, None).unwrap();
+    assert_eq!(parsed.images.len(), 1);
+    assert_eq!(
+        (parsed.preview.image_count, parsed.preview.note_count),
+        (1, 1)
+    );
+    let html = &parsed.scenes[0].html;
+    assert!(
+        html.contains("<arnora-note>A note.</arnora-note>"),
+        "{html}"
+    );
+    assert!(
+        html.contains(&format!("asset:{}", parsed.images[0].id)),
+        "{html}"
+    );
 }

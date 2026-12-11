@@ -13,7 +13,9 @@
 //!   own, with its sub-documents as further scenes.
 //!
 //! The result is the same [`ParsedDocx`] the Word and Markdown readers return,
-//! so the mapping preview and the book file work the same way.
+//! so the mapping preview and the book file work the same way. Pictures in
+//! the text (PNG and JPEG) become figures; Scrivener for Mac keeps them as
+//! files beside each document's `content.rtf`.
 
 mod rtf;
 mod scrivx;
@@ -30,7 +32,7 @@ use uuid::Uuid;
 use super::docx::{
     chapter_title, file_stem, ChapterSummary, DocxOptions, DocxPreview, Dropped, ParsedDocx,
 };
-use crate::db::{BookMeta, Chapter, Scene, SourceKind};
+use crate::db::{BookMeta, Chapter, ImportedImage, Scene, SourceKind};
 use crate::kindling_derived::html::count_words;
 pub use rtf::rtf_to_html;
 use scrivx::{parse_scrivx, BinderItem};
@@ -107,6 +109,20 @@ pub fn bundle_hash(path: &Path) -> Result<String, ScrivenerError> {
                 hasher.update(id.as_bytes());
                 hasher.update([0]);
                 hasher.update(&bytes);
+                // Pictures sit beside the text on a Mac.
+                let mut files: Vec<PathBuf> = std::fs::read_dir(data.join(&id))?
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file() && p.file_name().is_some_and(|n| n != "content.rtf"))
+                    .collect();
+                files.sort();
+                for file in files {
+                    if let Ok(bytes) = std::fs::read(&file) {
+                        hasher.update(file.file_name().unwrap_or_default().as_encoded_bytes());
+                        hasher.update([0]);
+                        hasher.update(&bytes);
+                    }
+                }
             }
         }
     }
@@ -117,10 +133,68 @@ pub fn bundle_hash(path: &Path) -> Result<String, ScrivenerError> {
         .collect())
 }
 
+/// Pictures read so far, and how many couldn't be used.
+#[derive(Default)]
+struct Pictures {
+    images: Vec<ImportedImage>,
+    dropped: u32,
+}
+
+/// Upper bound for one picture file.
+const MAX_PICTURE_BYTES: u64 = 64 * 1024 * 1024;
+
+impl Pictures {
+    /// Store a picture and return its figure HTML. Files must sit right in
+    /// the document's own folder.
+    fn resolve(&mut self, doc_dir: &Path, picture: rtf::RtfPicture) -> Option<String> {
+        let (image, width_in) = match picture {
+            rtf::RtfPicture::Data { bytes, width_in } => {
+                (ImportedImage::new("picture", bytes), width_in)
+            }
+            rtf::RtfPicture::File { name, width_in } => {
+                let safe = !name.contains(['/', '\\']) && name != ".." && name != ".";
+                let bytes = safe
+                    .then(|| std::fs::File::open(doc_dir.join(&name)).ok())
+                    .flatten()
+                    .and_then(|file| {
+                        let mut bytes = Vec::new();
+                        std::io::Read::read_to_end(
+                            &mut std::io::Read::take(file, MAX_PICTURE_BYTES + 1),
+                            &mut bytes,
+                        )
+                        .ok()?;
+                        (bytes.len() as u64 <= MAX_PICTURE_BYTES).then_some(bytes)
+                    });
+                (bytes.and_then(|b| ImportedImage::new(name, b)), width_in)
+            }
+        };
+        let Some(image) = image else {
+            self.dropped += 1;
+            return None;
+        };
+        let html = format!(
+            "<figure><img src=\"asset:{}\" alt=\"\"{}/></figure>",
+            image.id,
+            width_in
+                .filter(|w| *w > 0.05)
+                .map(|w| format!(" data-width-in=\"{w:.2}\""))
+                .unwrap_or_default()
+        );
+        if !self.images.iter().any(|i| i.id == image.id) {
+            self.images.push(image);
+        }
+        Some(html)
+    }
+}
+
 /// Read and convert one document's `content.rtf`. `None` when the document
 /// has no text file or it can't be read (Scrivener leaves empty documents
 /// without one).
-fn read_rtf_content(data_dir: &Path, uuid: &str) -> Result<Option<String>, ScrivenerError> {
+fn read_rtf_content(
+    data_dir: &Path,
+    uuid: &str,
+    pictures: &mut Pictures,
+) -> Result<Option<String>, ScrivenerError> {
     // Binder identifiers are directory names, never paths. Reject both
     // platforms' separators wherever the import runs.
     if uuid.is_empty() {
@@ -145,7 +219,10 @@ fn read_rtf_content(data_dir: &Path, uuid: &str) -> Result<Option<String>, Scriv
     let Ok(bytes) = std::fs::read(canonical) else {
         return Ok(None);
     };
-    let html = rtf_to_html(&rtf::decode_rtf_bytes(bytes));
+    let doc_dir = data_dir.join(uuid);
+    let html = rtf::rtf_to_html_with_pictures(&rtf::decode_rtf_bytes(bytes), &mut |picture| {
+        pictures.resolve(&doc_dir, picture)
+    });
     Ok((!html.is_empty()).then_some(html))
 }
 
@@ -160,6 +237,7 @@ struct Builder<'a> {
     chapters: Vec<Chapter>,
     scenes: Vec<Scene>,
     skipped: Vec<String>,
+    pictures: Pictures,
 }
 
 fn any_tagged(items: &[BinderItem]) -> bool {
@@ -203,7 +281,8 @@ impl Builder<'_> {
     }
 
     fn add_scene(&mut self, chapter_id: Uuid, item: &BinderItem) -> Result<(), ScrivenerError> {
-        let html = read_rtf_content(self.data_dir, &item.uuid)?.unwrap_or_default();
+        let html =
+            read_rtf_content(self.data_dir, &item.uuid, &mut self.pictures)?.unwrap_or_default();
         let position = self
             .scenes
             .iter()
@@ -256,7 +335,7 @@ impl Builder<'_> {
             }
             let chapter_id = self.add_chapter(&item.title, false);
             // Text typed on the folder itself opens the chapter.
-            if let Some(html) = read_rtf_content(self.data_dir, &item.uuid)? {
+            if let Some(html) = read_rtf_content(self.data_dir, &item.uuid, &mut self.pictures)? {
                 let position = 0;
                 self.scenes
                     .push(Scene::new(chapter_id, item.title.clone(), position).with_html(html));
@@ -298,12 +377,14 @@ pub fn parse_scrivener(path: &Path) -> Result<ParsedDocx, ScrivenerError> {
         chapters: Vec::new(),
         scenes: Vec::new(),
         skipped: Vec::new(),
+        pictures: Pictures::default(),
     };
     builder.walk(&draft.children)?;
     let Builder {
         chapters,
         scenes,
         skipped,
+        pictures,
         ..
     } = builder;
 
@@ -339,7 +420,12 @@ pub fn parse_scrivener(path: &Path) -> Result<ParsedDocx, ScrivenerError> {
         skipped_part_paragraphs: 0,
         single_blank_runs: 0,
         multi_blank_runs: 0,
-        dropped: Dropped::default(),
+        dropped: Dropped {
+            images: pictures.dropped,
+            ..Dropped::default()
+        },
+        image_count: count(pictures.images.len()),
+        note_count: 0,
         skipped_documents: skipped,
         options: DocxOptions::default(),
     };
@@ -348,6 +434,7 @@ pub fn parse_scrivener(path: &Path) -> Result<ParsedDocx, ScrivenerError> {
         source_kind: SourceKind::Scrivener,
         chapters,
         scenes,
+        images: pictures.images,
         preview,
     })
 }

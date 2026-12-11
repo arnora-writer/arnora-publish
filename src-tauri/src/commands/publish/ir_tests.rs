@@ -74,7 +74,9 @@ fn marks_nest_and_adjacent_same_style_runs_merge() {
         .iter()
         .map(|i| match i {
             Inline::Text(r) => r,
-            Inline::LineBreak | Inline::SourceLine => panic!("no breaks here"),
+            Inline::LineBreak | Inline::SourceLine | Inline::Note { .. } => {
+                panic!("no breaks here")
+            }
         })
         .collect();
     assert_eq!(runs.len(), 6);
@@ -489,4 +491,101 @@ fn small_caps_spans_from_the_docx_importer_become_small_caps_runs() {
         mark_small_caps("<p>plain</p>"),
         std::borrow::Cow::Borrowed(_)
     ));
+}
+
+const ASSET: &str = "8e0f2b7a-1c3d-4e5f-9a0b-1c2d3e4f5a6b";
+
+#[test]
+fn notes_sit_where_their_number_goes() {
+    let blocks = blocks_from_html(
+        "<p>A claim.<arnora-note>First <em>source</em>.<arnora-np/>A second paragraph.</arnora-note> More text<arnora-note><p>Wrapped</p><p>in paragraphs</p></arnora-note></p>",
+    );
+    let Block::Paragraph { inlines, .. } = &blocks[0] else {
+        panic!("expected a paragraph");
+    };
+    assert_eq!(inlines.len(), 4);
+    let Inline::Note { paragraphs } = &inlines[1] else {
+        panic!("expected a note, got {:?}", inlines[1]);
+    };
+    assert_eq!(
+        paragraphs,
+        &vec![
+            vec![text("First "), italic("source"), text(".")],
+            vec![text("A second paragraph.")]
+        ]
+    );
+    // A note at the very end isn't trimmed away, and paragraph tags inside
+    // a note only split it.
+    let Inline::Note { paragraphs } = &inlines[3] else {
+        panic!("expected a trailing note");
+    };
+    assert_eq!(paragraphs.len(), 2);
+    assert_eq!(plain_text(inlines), "A claim. More text");
+    // An empty note leaves nothing; an unclosed one still ends with the text.
+    let blocks =
+        blocks_from_html("<p>Text<arnora-note> </arnora-note>.</p><p>Open<arnora-note>note");
+    assert_eq!(blocks.len(), 2);
+    let Block::Paragraph { inlines, .. } = &blocks[0] else {
+        panic!()
+    };
+    assert_eq!(inlines, &vec![text("Text.")]);
+    let Block::Paragraph { inlines, .. } = &blocks[1] else {
+        panic!()
+    };
+    assert!(matches!(inlines.last(), Some(Inline::Note { .. })));
+}
+
+#[test]
+fn images_become_blocks_with_their_captions() {
+    let html = format!(
+        "<p>Before</p><figure><img src=\"asset:{ASSET}\" alt=\"A &quot;map&quot;\" data-width-in=\"2.50\"/><figcaption>The <em>harbour</em></figcaption></figure><p>After</p><figure><img src=\"asset:{ASSET}\" alt=\"\"/></figure><figcaption>Stray caption</figcaption><img src=\"https://example.com/x.png\"/><img src=\"asset:not-a-uuid\"/>"
+    );
+    let blocks = blocks_from_html(&html);
+    let asset = Uuid::parse_str(ASSET).unwrap();
+    assert_eq!(blocks.len(), 5, "{blocks:?}");
+    assert_eq!(
+        blocks[1],
+        Block::Image {
+            asset,
+            alt: "A \"map\"".into(),
+            caption: vec![text("The "), italic("harbour")],
+            width_in: Some(2.5),
+        }
+    );
+    // The paragraph after an image isn't indented.
+    assert!(matches!(
+        &blocks[2],
+        Block::Paragraph {
+            indent: Indent::None,
+            ..
+        }
+    ));
+    assert!(matches!(
+        &blocks[3],
+        Block::Image { caption, width_in: None, .. } if caption.is_empty()
+    ));
+    // A caption with no image right before it is an ordinary paragraph.
+    let Block::Paragraph { inlines, .. } = &blocks[4] else {
+        panic!("expected the stray caption as a paragraph");
+    };
+    assert_eq!(plain_text(inlines), "Stray caption");
+    let json = serde_json::to_value(&blocks[1]).unwrap();
+    assert_eq!(json["type"], "image");
+    assert_eq!(json["asset"], ASSET);
+}
+
+#[test]
+fn images_inside_lists_and_quotes_take_their_captions() {
+    let html = format!(
+        "<ul><li><figure><img src=\"asset:{ASSET}\" alt=\"\"/><figcaption>In a list</figcaption></figure></li></ul><blockquote><figure><img src=\"asset:{ASSET}\" alt=\"\"/><figcaption>In a quote</figcaption></figure></blockquote>"
+    );
+    let blocks = blocks_from_html(&html);
+    let Block::List { items, .. } = &blocks[0] else {
+        panic!()
+    };
+    assert!(matches!(&items[0][0], Block::Image { caption, .. } if !caption.is_empty()));
+    let Block::Blockquote { blocks } = &blocks[1] else {
+        panic!()
+    };
+    assert!(matches!(&blocks[0], Block::Image { caption, .. } if !caption.is_empty()));
 }

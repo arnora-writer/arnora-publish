@@ -273,16 +273,23 @@ fn content_identifiers_cannot_escape_the_bundle() {
         "C:\\outside",
         "..\\outside",
     ] {
-        assert!(read_rtf_content(&data, id).is_err(), "{id}");
+        assert!(
+            read_rtf_content(&data, id, &mut Pictures::default()).is_err(),
+            "{id}"
+        );
     }
-    assert!(read_rtf_content(&data, "SC-1")
+    assert!(read_rtf_content(&data, "SC-1", &mut Pictures::default())
         .unwrap()
         .unwrap()
         .contains("Safe prose"));
-    assert!(read_rtf_content(&data, "MISSING").unwrap().is_none());
+    assert!(read_rtf_content(&data, "MISSING", &mut Pictures::default())
+        .unwrap()
+        .is_none());
     // An absent UUID must not resolve to Data/content.rtf.
     std::fs::write(data.join("content.rtf"), "{\\rtf1 Not this document}").unwrap();
-    assert!(read_rtf_content(&data, "").unwrap().is_none());
+    assert!(read_rtf_content(&data, "", &mut Pictures::default())
+        .unwrap()
+        .is_none());
 }
 
 #[test]
@@ -291,7 +298,9 @@ fn unreadable_documents_import_empty() {
     let data = dir.path().join("Data");
     // A content.rtf that cannot be read (here, a directory) imports empty.
     std::fs::create_dir_all(data.join("LEGACY/content.rtf")).unwrap();
-    assert!(read_rtf_content(&data, "LEGACY").unwrap().is_none());
+    assert!(read_rtf_content(&data, "LEGACY", &mut Pictures::default())
+        .unwrap()
+        .is_none());
 }
 
 #[test]
@@ -303,5 +312,74 @@ fn content_symlinks_cannot_escape_the_data_directory() {
     let outside = dir.path().join("outside.rtf");
     std::fs::write(&outside, "{\\rtf1 Outside prose}").unwrap();
     std::os::unix::fs::symlink(&outside, data.join("SC-1/content.rtf")).unwrap();
-    assert!(read_rtf_content(&data, "SC-1").is_err());
+    assert!(read_rtf_content(&data, "SC-1", &mut Pictures::default()).is_err());
+}
+
+#[test]
+fn pictures_are_stored_once_and_files_stay_in_their_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = crate::test_images::png(6, 3, (5, 5, 5));
+    std::fs::write(dir.path().join("pic.png"), &png).unwrap();
+    std::fs::write(dir.path().join("pic.tiff"), b"II*\0").unwrap();
+    let mut pictures = Pictures::default();
+    let html = pictures
+        .resolve(
+            dir.path(),
+            rtf::RtfPicture::File {
+                name: "pic.png".into(),
+                width_in: Some(2.0),
+            },
+        )
+        .unwrap();
+    let id = pictures.images[0].id;
+    assert_eq!(
+        html,
+        format!("<figure><img src=\"asset:{id}\" alt=\"\" data-width-in=\"2.00\"/></figure>")
+    );
+    // The same bytes as data are the same image.
+    let again = pictures
+        .resolve(
+            dir.path(),
+            rtf::RtfPicture::Data {
+                bytes: png,
+                width_in: None,
+            },
+        )
+        .unwrap();
+    assert!(again.contains(&id.to_string()) && !again.contains("data-width-in"));
+    assert_eq!(pictures.images.len(), 1);
+    for name in ["pic.tiff", "missing.png", "../pic.png", "sub/pic.png", ".."] {
+        let picture = rtf::RtfPicture::File {
+            name: name.into(),
+            width_in: None,
+        };
+        assert!(pictures.resolve(dir.path(), picture).is_none(), "{name}");
+    }
+    assert_eq!(pictures.dropped, 5);
+}
+
+#[test]
+fn a_document_with_a_picture_file_imports_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("Data");
+    std::fs::create_dir_all(data.join("SC-1")).unwrap();
+    std::fs::write(
+        data.join("SC-1/content.rtf"),
+        "{\\rtf1 Text.\\par {{\\NeXTGraphic map.png \\width2880 \\height1440}\u{AC}}}",
+    )
+    .unwrap();
+    std::fs::write(
+        data.join("SC-1/map.png"),
+        crate::test_images::png(4, 2, (0, 0, 0)),
+    )
+    .unwrap();
+    let mut pictures = Pictures::default();
+    let html = read_rtf_content(&data, "SC-1", &mut pictures)
+        .unwrap()
+        .unwrap();
+    assert!(
+        html.starts_with("<p>Text.</p><figure><img src=\"asset:"),
+        "{html}"
+    );
+    assert_eq!(pictures.images.len(), 1);
 }

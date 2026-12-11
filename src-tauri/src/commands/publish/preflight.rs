@@ -15,9 +15,9 @@ use serde::Serialize;
 use std::collections::BTreeSet;
 use typst::foundations::{Dict, Label, Selector, Value};
 use typst::introspection::{Introspector, MetadataElem};
-use typst::layout::{Abs, Frame, FrameItem};
+use typst::layout::{Abs, Frame, FrameItem, Point};
 use typst::utils::PicoStr;
-use typst::visualize::Paint;
+use typst::visualize::{ImageKind, Paint};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -232,6 +232,10 @@ pub fn check_print(layout: &Layout, edition: &Edition, platform: &Platform) -> V
     if platform.bw_only {
         issues.extend(check_colour(layout, &platform.name));
     }
+    issues.extend(check_images(
+        layout,
+        platform.bw_only.then_some(platform.name.as_str()),
+    ));
     issues.extend(check_page_sizes(layout));
     issues.extend(check_fonts(layout));
     issues.extend(check_markers(
@@ -377,6 +381,111 @@ fn check_colour(layout: &Layout, platform: &str) -> Vec<Issue> {
         })
         .into_iter()
         .collect()
+}
+
+/// Images printed below this resolution look soft or jagged.
+pub const MIN_IMAGE_PPI: f64 = 300.0;
+
+/// An image placed on a page: its page (from 1), how far down the trim it
+/// starts (0 to 1), its resolution there and whether it has colour.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PlacedImage {
+    pub page: usize,
+    pub at: f64,
+    pub ppi: f64,
+    pub colour: bool,
+}
+
+/// Whether a raster image has visible colour: any sampled pixel whose
+/// channels differ by more than a few levels. Grey and black-and-white
+/// images saved as RGB pass.
+fn raster_has_colour(kind: &ImageKind) -> bool {
+    let ImageKind::Raster(raster) = kind else {
+        // Vector images can hold anything; the importers never make them.
+        return true;
+    };
+    let image = raster.dynamic();
+    if !image.color().has_color() {
+        return false;
+    }
+    let rgb = image.to_rgb8();
+    let (pixels, _) = rgb.as_raw().as_chunks::<3>();
+    // Look at up to about 250,000 pixels, evenly spread.
+    let step = (pixels.len() / 250_000).max(1);
+    pixels.iter().step_by(step).any(|p| {
+        let (r, g, b) = (p[0] as i16, p[1] as i16, p[2] as i16);
+        (r - g).abs() > 8 || (g - b).abs() > 8 || (r - b).abs() > 8
+    })
+}
+
+/// Every image on the pages, in page order.
+pub(crate) fn placed_images(layout: &Layout) -> Vec<PlacedImage> {
+    fn walk(frame: &Frame, origin: Point, page: usize, height: f64, out: &mut Vec<PlacedImage>) {
+        for (pos, item) in frame.items() {
+            let at = origin + *pos;
+            match item {
+                FrameItem::Group(group) => walk(&group.frame, at, page, height, out),
+                FrameItem::Image(image, size, _) => {
+                    let width_in = size.x.to_pt() / 72.0;
+                    if width_in <= 0.0 {
+                        continue;
+                    }
+                    out.push(PlacedImage {
+                        page,
+                        at: (at.y.to_pt() / height).clamp(0.0, 1.0),
+                        ppi: image.width() / width_in,
+                        colour: raster_has_colour(image.kind()),
+                    });
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (i, page) in layout.document.pages().iter().enumerate() {
+        let height = page.frame.height().to_pt().max(1.0);
+        walk(&page.frame, Point::zero(), i + 1, height, &mut out);
+    }
+    out
+}
+
+/// Images too low in resolution for print, and colour images in a black and
+/// white edition (`bw` names its platform).
+pub(crate) fn image_issues(images: &[PlacedImage], bw: Option<&str>) -> Vec<Issue> {
+    let mut issues = Vec::new();
+    for image in images {
+        if image.ppi + 0.5 < MIN_IMAGE_PPI {
+            issues.push(
+                Issue::warning(
+                    "image-resolution",
+                    format!(
+                        "The image on page {} prints at about {:.0} ppi. Print needs {MIN_IMAGE_PPI:.0} ppi to look sharp, so use a larger image in the manuscript or set it smaller.",
+                        image.page, image.ppi
+                    ),
+                )
+                .on(image.page)
+                .at(image.at),
+            );
+        }
+        if let (Some(platform), true) = (bw, image.colour) {
+            issues.push(
+                Issue::warning(
+                    "colour-image",
+                    format!(
+                        "{platform} prints black and white only, so the colour image on page {} will print in grey. Check it still reads well, or use a greyscale version.",
+                        image.page
+                    ),
+                )
+                .on(image.page)
+                .at(image.at),
+            );
+        }
+    }
+    issues
+}
+
+fn check_images(layout: &Layout, bw: Option<&str>) -> Vec<Issue> {
+    image_issues(&placed_images(layout), bw)
 }
 
 /// Whether a paint would print differently in black and white.

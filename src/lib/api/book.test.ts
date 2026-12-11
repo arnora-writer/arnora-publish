@@ -106,6 +106,14 @@ describe("paths", () => {
 });
 
 describe("droppedNotes", () => {
+  it("counts the images and notes that came through", () => {
+    expect(droppedNotes(previewFixture({ image_count: 2, note_count: 1 }))).toEqual([
+      "2 images and 1 note came through. They're placed in print and the ebook.",
+    ]);
+    expect(droppedNotes(previewFixture({ image_count: 1 }))[0]).toMatch(/^1 image came/);
+    expect(droppedNotes(previewFixture({ note_count: 3 }))[0]).toMatch(/^3 notes came/);
+  });
+
   it("says nothing when nothing is dropped", () => {
     expect(droppedNotes(previewFixture())).toEqual([]);
   });
@@ -124,7 +132,7 @@ describe("droppedNotes", () => {
       "1 tracked change was read as accepted.",
       "2 comments are left out.",
       "1 footnote or endnote is left out.",
-      "3 images are left out.",
+      "3 images are left out. Only PNG and JPEG pictures are kept.",
       "1 table becomes plain paragraphs.",
       "2 paragraphs between a part heading and its first chapter are skipped.",
       "2 documents are left out because “Include in Compile” is off: Notes to self, Cut scenes.",

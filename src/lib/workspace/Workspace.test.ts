@@ -396,7 +396,7 @@ describe("Workspace", { timeout: 20000 }, () => {
     expect(screen.getByText(/1 setting differs/)).toBeTruthy();
   });
 
-  it("sets the kind of book: poetry, run-on poems, large print and compact margins", async () => {
+  it("sets the kind of book: poetry, run-on poems, large print, compact margins and notes", async () => {
     await mount();
     await openSection(/^Design/);
     expect(screen.queryByLabelText(/Run poems on/)).toBeNull();
@@ -404,6 +404,7 @@ describe("Workspace", { timeout: 20000 }, () => {
     await fireEvent.click(screen.getByLabelText(/Run poems on/));
     await fireEvent.click(screen.getByLabelText(/Large print/));
     await fireEvent.click(screen.getByLabelText(/Compact margins/));
+    await fireEvent.change(screen.getByLabelText("Notes"), { target: { value: "endnotes" } });
     await waitFor(
       () =>
         expect(lastOf(called("update_edition"))?.[1].edition).toMatchObject({
@@ -413,6 +414,7 @@ describe("Workspace", { timeout: 20000 }, () => {
               run_on_chapters: true,
               large_print: true,
               compact_margins: true,
+              notes: "endnotes",
             },
           },
         }),

@@ -102,6 +102,10 @@ export interface ImportPreview {
   single_blank_runs: number;
   multi_blank_runs: number;
   dropped: Dropped;
+  /** Pictures kept (PNG and JPEG). Missing before 0.3.0. */
+  image_count?: number;
+  /** Footnotes and endnotes kept. Missing before 0.3.0. */
+  note_count?: number;
   /** Scrivener only: Draft items left out because Include in Compile is off. */
   skipped_documents: string[];
   options: ImportOptions;

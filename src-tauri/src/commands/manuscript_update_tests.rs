@@ -398,3 +398,48 @@ fn align_matches_titles_then_gaps_in_order() {
 fn titles_match_ignoring_case_and_spacing() {
     assert_eq!(normalise("  Chapter   One "), normalise("chapter one"));
 }
+
+#[test]
+fn images_follow_the_manuscript() {
+    let text = format!("{ORIGINAL}\n![The lamp](lamp.png)\n");
+    let mut f = book_from("# placeholder\n");
+    let dir = f.source.parent().unwrap().to_path_buf();
+    let lamp = crate::test_images::png(12, 8, (20, 20, 20));
+    let fog = crate::test_images::png(8, 12, (90, 90, 90));
+    std::fs::write(dir.join("lamp.png"), &lamp).unwrap();
+    std::fs::write(dir.join("fog.png"), &fog).unwrap();
+    std::fs::write(&f.source, &text).unwrap();
+    update(&mut f);
+    let stored = db::get_assets(&f.open.conn, &f.open.book_id).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].1, lamp);
+
+    // Swapping the picture replaces the stored image.
+    std::fs::write(&f.source, text.replace("lamp.png", "fog.png")).unwrap();
+    let summary = update(&mut f);
+    assert_eq!(summary.changed, 1, "{summary:?}");
+    let stored = db::get_assets(&f.open.conn, &f.open.book_id).unwrap();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].1, fog);
+
+    // Taking it out removes it.
+    std::fs::write(&f.source, ORIGINAL).unwrap();
+    update(&mut f);
+    assert!(db::get_assets(&f.open.conn, &f.open.book_id)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn a_new_book_keeps_its_images() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("a.png"),
+        crate::test_images::png(5, 5, (1, 1, 1)),
+    )
+    .unwrap();
+    let source = dir.path().join("book.md");
+    std::fs::write(&source, "# One\n\n![](a.png)\n\nText.\n").unwrap();
+    let open = create_book(&source, &dir.path().join("b.arnorabook"), None).unwrap();
+    assert_eq!(db::get_assets(&open.conn, &open.book_id).unwrap().len(), 1);
+}

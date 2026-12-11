@@ -159,6 +159,13 @@ as U+2028, which prose ignores; existing books pick them up on Update manuscript
 
 ## Phase 11: Nonfiction basics
 
+**Status:** built (2026-12-11). Pictures are stored in the book file's `assets` table
+(PNG and JPEG; transparent PNGs flattened onto white, since PDF/A forbids
+transparency). Not done: Scrivener footnotes (Scrivener keeps them as inline
+annotations in its RTF), nested lists (flattened to one level), GIF, TIFF and Word
+drawing (EMF) pictures (counted as left out). Scrivener pictures are read from the
+RTF and from files beside it, but haven't been tried on a real Mac project.
+
 **Scope**
 
 - **Images:** read inline images from `.docx`, Markdown and Scrivener into the Book IR

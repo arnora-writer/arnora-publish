@@ -10,6 +10,8 @@ use std::io::Read;
 
 use super::xml::{self, Child, Node};
 use super::DocxError;
+use crate::db::ImportedImage;
+use uuid::Uuid;
 
 /// Upper bound for one decompressed XML part. A long novel's `document.xml`
 /// is a few megabytes; this only stops a malicious archive.
@@ -228,11 +230,27 @@ impl Numbering {
     }
 }
 
+/// An image in the manuscript, stored as one of the document's images.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ImageRef {
+    pub id: Uuid,
+    pub alt: String,
+    /// The width the manuscript shows it at, in inches.
+    pub width_in: Option<f32>,
+    /// A caption carried with the image (Markdown's title).
+    pub caption: Option<String>,
+}
+
 /// One piece of a paragraph's content.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Piece {
     Text(String, Marks),
     Break,
+    /// Taken out of its paragraph into a figure of its own by
+    /// [`split_images`].
+    Image(ImageRef),
+    /// A footnote or endnote at this place: its paragraphs.
+    Note(Vec<Vec<Piece>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -246,6 +264,10 @@ pub(crate) enum ParaKind {
     },
     SceneBreak,
     Blank,
+    /// One image (its only piece is a [`Piece::Image`]).
+    Figure,
+    /// A caption, which follows the figure it belongs to.
+    Caption,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -261,6 +283,7 @@ impl Paragraph {
             match piece {
                 Piece::Text(t, _) => out.push_str(t),
                 Piece::Break => out.push(' '),
+                Piece::Image(_) | Piece::Note(_) => {}
             }
         }
         out.split_whitespace().collect::<Vec<_>>().join(" ")
@@ -282,6 +305,45 @@ pub(crate) struct Document {
     pub paragraphs: Vec<Paragraph>,
     pub dropped: Dropped,
     pub title: Option<String>,
+    /// The images the paragraphs use, each once.
+    pub images: Vec<ImportedImage>,
+}
+
+/// Take the images out of a paragraph: the text (if any is left) stays a
+/// paragraph of `kind`, and each image follows as a figure, with its own
+/// caption after it when it carries one.
+pub(crate) fn split_images(kind: ParaKind, pieces: Vec<Piece>) -> Vec<Paragraph> {
+    if !pieces.iter().any(|p| matches!(p, Piece::Image(_))) {
+        return vec![Paragraph { kind, pieces }];
+    }
+    let mut images = Vec::new();
+    let mut rest = Vec::new();
+    for piece in pieces {
+        match piece {
+            Piece::Image(image) => images.push(image),
+            other => rest.push(other),
+        }
+    }
+    let rest = tidy_pieces(rest);
+    let mut out = Vec::new();
+    let text = Paragraph { kind, pieces: rest };
+    if !text.text().is_empty() {
+        out.push(text);
+    }
+    for image in images {
+        let caption = image.caption.clone().filter(|c| !c.trim().is_empty());
+        out.push(Paragraph {
+            kind: ParaKind::Figure,
+            pieces: vec![Piece::Image(image)],
+        });
+        if let Some(caption) = caption {
+            out.push(Paragraph {
+                kind: ParaKind::Caption,
+                pieces: vec![Piece::Text(caption.trim().to_string(), Marks::default())],
+            });
+        }
+    }
+    out
 }
 
 /// A paragraph line made only of these (and spaces) is a scene break the
@@ -336,6 +398,10 @@ fn is_scene_break_style(name: &str) -> bool {
     .any(|s| name.contains(s))
 }
 
+fn is_caption_style(name: &str) -> bool {
+    name == "caption" || name.contains("caption")
+}
+
 fn is_quote_style(name: &str) -> bool {
     name.contains("quote") || name.contains("block text") || name.contains("epigraph")
 }
@@ -361,9 +427,20 @@ fn heading_from_name(name: &str) -> Option<u8> {
     }
 }
 
+/// What a run can point at outside `document.xml`.
+#[derive(Debug, Default)]
+pub(crate) struct Linked {
+    /// Image relationship id → the stored image, `None` for one that can't
+    /// be used (a linked file, or a format other than PNG and JPEG).
+    pub images: HashMap<String, Option<ImageRef>>,
+    pub footnotes: HashMap<String, Vec<Vec<Piece>>>,
+    pub endnotes: HashMap<String, Vec<Vec<Piece>>>,
+}
+
 struct Walker<'a> {
     styles: &'a Styles,
     numbering: &'a Numbering,
+    linked: &'a Linked,
     doc: Document,
 }
 
@@ -373,6 +450,8 @@ struct ParaBuf {
     pieces: Vec<Piece>,
     rule: bool,
     symbol: bool,
+    /// A picture was here, kept or not.
+    picture: bool,
 }
 
 impl ParaBuf {
@@ -488,9 +567,20 @@ impl Walker<'_> {
                 "noBreakHyphen" => buf.push_text("-", marks),
                 "softHyphen" => buf.push_text("\u{00AD}", marks),
                 "sym" => buf.symbol = true,
-                "footnoteReference" | "endnoteReference" => self.doc.dropped.notes += 1,
+                "footnoteReference" | "endnoteReference" => {
+                    let notes = if el.name == "footnoteReference" {
+                        &self.linked.footnotes
+                    } else {
+                        &self.linked.endnotes
+                    };
+                    match el.attr("id").and_then(|id| notes.get(id)) {
+                        Some(note) => buf.pieces.push(Piece::Note(note.clone())),
+                        None => self.doc.dropped.notes += 1,
+                    }
+                }
                 "commentReference" => self.doc.dropped.comments += 1,
-                "drawing" | "object" => self.doc.dropped.images += 1,
+                "drawing" => self.image(el, buf),
+                "object" => self.doc.dropped.images += 1,
                 "pict" => {
                     if el
                         .find("rect")
@@ -499,15 +589,56 @@ impl Walker<'_> {
                     {
                         buf.rule = true;
                     } else {
-                        self.doc.dropped.images += 1;
+                        self.image(el, buf);
                     }
                 }
-                "AlternateContent" if el.find("drawing").is_some() || el.find("pict").is_some() => {
-                    self.doc.dropped.images += 1;
+                "AlternateContent" => {
+                    let choice = el.child("Choice");
+                    match choice.and_then(|c| c.find("drawing").or_else(|| c.find("pict"))) {
+                        Some(found) => self.image(found, buf),
+                        None if el.find("drawing").is_some() || el.find("pict").is_some() => {
+                            self.doc.dropped.images += 1;
+                        }
+                        None => {}
+                    }
                 }
                 _ => {}
             }
         }
+    }
+
+    /// A `w:drawing` (or an older VML `w:pict`): the picture it shows, with
+    /// its alt text and the width Word gives it.
+    fn image(&mut self, el: &Node, buf: &mut ParaBuf) {
+        buf.picture = true;
+        let rel = el
+            .find("blip")
+            .and_then(|b| b.attr("embed"))
+            .or_else(|| el.find("imagedata").and_then(|i| i.attr("id")));
+        let Some(Some(image)) = rel.and_then(|r| self.linked.images.get(r)) else {
+            self.doc.dropped.images += 1;
+            return;
+        };
+        let props = el.find("docPr");
+        let alt = props
+            .and_then(|p| p.attr("descr").filter(|d| !d.trim().is_empty()))
+            .or_else(|| props.and_then(|p| p.attr("title")))
+            .unwrap_or("")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        // English Metric Units: 914,400 to the inch.
+        let width_in = el
+            .find("extent")
+            .and_then(|e| e.attr("cx"))
+            .and_then(|cx| cx.parse::<f64>().ok())
+            .map(|cx| (cx / 914_400.0) as f32)
+            .filter(|w| *w > 0.05);
+        buf.pieces.push(Piece::Image(ImageRef {
+            alt,
+            width_in,
+            ..image.clone()
+        }));
     }
 
     fn paragraph(&mut self, p: &Node) {
@@ -542,8 +673,18 @@ impl Walker<'_> {
             .or_else(|| self.styles.num_id(style_id))
             .filter(|id| id != "0");
 
-        let kind = if is_scene_break_style(&style_name) {
+        let has_image = pieces.iter().any(|p| matches!(p, Piece::Image(_)));
+        // A paragraph that only held pictures that couldn't be kept is not a
+        // blank line.
+        if text.is_empty() && buf.picture && !has_image {
+            return;
+        }
+        let kind = if is_scene_break_style(&style_name) && !has_image {
             ParaKind::SceneBreak
+        } else if text.is_empty() && has_image {
+            ParaKind::Body
+        } else if is_caption_style(&style_name) && !text.is_empty() {
+            ParaKind::Caption
         } else if text.is_empty() {
             if buf.rule || buf.symbol || border {
                 ParaKind::SceneBreak
@@ -563,7 +704,7 @@ impl Walker<'_> {
         } else {
             ParaKind::Body
         };
-        self.doc.paragraphs.push(Paragraph { kind, pieces });
+        self.doc.paragraphs.extend(split_images(kind, pieces));
     }
 }
 
@@ -579,6 +720,7 @@ fn tidy_pieces(pieces: Vec<Piece>) -> Vec<Piece> {
         .collect();
     while let Some(first) = out.first_mut() {
         match first {
+            Piece::Image(_) | Piece::Note(_) => break,
             Piece::Break => {
                 out.remove(0);
             }
@@ -595,6 +737,7 @@ fn tidy_pieces(pieces: Vec<Piece>) -> Vec<Piece> {
     }
     while let Some(last) = out.last_mut() {
         match last {
+            Piece::Image(_) | Piece::Note(_) => break,
             Piece::Break => {
                 out.pop();
             }
@@ -607,6 +750,144 @@ fn tidy_pieces(pieces: Vec<Piece>) -> Vec<Piece> {
                     break;
                 }
             }
+        }
+    }
+    out
+}
+
+/// Upper bound for one image in the package.
+const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
+
+fn read_bytes<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    name: &str,
+    limit: u64,
+) -> Result<Option<Vec<u8>>, DocxError> {
+    let file = match archive.by_name(name) {
+        Ok(file) => file,
+        Err(zip::result::ZipError::FileNotFound) => return Ok(None),
+        Err(e) => return Err(DocxError::Archive(e.to_string())),
+    };
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| DocxError::Archive(e.to_string()))?;
+    if bytes.len() as u64 > limit {
+        return Err(DocxError::TooLarge(name.to_string()));
+    }
+    Ok(Some(bytes))
+}
+
+/// A relationship target as a part name: relative to `dir` unless it
+/// starts with `/`, with `..` steps resolved.
+fn part_name(dir: &str, target: &str) -> String {
+    let joined = match target.strip_prefix('/') {
+        Some(absolute) => absolute.to_string(),
+        None => format!("{dir}/{target}"),
+    };
+    let mut parts: Vec<&str> = Vec::new();
+    for piece in joined.split('/') {
+        match piece {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            other => parts.push(other),
+        }
+    }
+    parts.join("/")
+}
+
+/// The main part's images by relationship id, read and stored once each.
+fn read_images<R: Read + std::io::Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    main: &str,
+    images: &mut Vec<ImportedImage>,
+) -> Result<HashMap<String, Option<ImageRef>>, DocxError> {
+    let (dir, file) = main.rsplit_once('/').unwrap_or(("", main));
+    let rels_name = if dir.is_empty() {
+        format!("_rels/{file}.rels")
+    } else {
+        format!("{dir}/_rels/{file}.rels")
+    };
+    let mut out = HashMap::new();
+    let Some(rels) = read_part(archive, &rels_name)? else {
+        return Ok(out);
+    };
+    for rel in xml::parse(&rels).elements() {
+        let (Some(id), Some(target)) = (rel.attr("Id"), rel.attr("Target")) else {
+            continue;
+        };
+        if !rel.attr("Type").is_some_and(|t| t.ends_with("/image")) {
+            continue;
+        }
+        let image = if rel.attr("TargetMode") == Some("External") {
+            None
+        } else {
+            let name = part_name(dir, target);
+            read_bytes(archive, &name, MAX_IMAGE_BYTES)?.and_then(|bytes| {
+                let file_name = name.rsplit('/').next().unwrap_or(&name).to_string();
+                ImportedImage::new(file_name, bytes)
+            })
+        };
+        let image = image.map(|image| {
+            let id = image.id;
+            if !images.iter().any(|i| i.id == id) {
+                images.push(image);
+            }
+            ImageRef {
+                id,
+                alt: String::new(),
+                width_in: None,
+                caption: None,
+            }
+        });
+        out.insert(id.to_string(), image);
+    }
+    Ok(out)
+}
+
+/// Footnotes or endnotes (`footnotes.xml` / `endnotes.xml`) by id, each as
+/// its paragraphs. Word's separator notes are skipped.
+fn read_notes(
+    xml: &str,
+    styles: &Styles,
+    numbering: &Numbering,
+    linked: &Linked,
+) -> HashMap<String, Vec<Vec<Piece>>> {
+    let root = xml::parse(xml);
+    let mut walker = Walker {
+        styles,
+        numbering,
+        linked,
+        doc: Document::default(),
+    };
+    let mut out = HashMap::new();
+    for note in root.elements() {
+        let Some(id) = note.attr("id") else { continue };
+        if note.attr("type").is_some_and(|t| t != "normal") {
+            continue;
+        }
+        let mut paragraphs = Vec::new();
+        for p in note.elements().filter(|e| e.name == "p") {
+            let style_id = p.child("pPr").and_then(|pp| pp.child_val("pStyle"));
+            let para_rpr = styles.defaults.over(styles.rpr(style_id));
+            let mut buf = ParaBuf::default();
+            walker.inline(p, para_rpr, &mut buf);
+            let pieces: Vec<Piece> = tidy_pieces(buf.pieces)
+                .into_iter()
+                // A note inside a note, or a picture in one, has nowhere to go.
+                .filter(|p| !matches!(p, Piece::Note(_) | Piece::Image(_)))
+                .collect();
+            if pieces
+                .iter()
+                .any(|p| matches!(p, Piece::Text(t, _) if !t.trim().is_empty()))
+            {
+                paragraphs.push(pieces);
+            }
+        }
+        if !paragraphs.is_empty() {
+            out.insert(id.to_string(), paragraphs);
         }
     }
     out
@@ -667,16 +948,50 @@ pub(crate) fn read_document(bytes: &[u8]) -> Result<Document, DocxError> {
         .map(|t| t.split_whitespace().collect::<Vec<_>>().join(" "))
         .filter(|t| !t.is_empty());
 
-    let mut doc = parse_document_xml(&document, &styles, &numbering);
+    let mut images = Vec::new();
+    let mut linked = Linked {
+        images: read_images(&mut archive, &main, &mut images)?,
+        ..Linked::default()
+    };
+    // Notes come after the images, which they never use.
+    for (part, footnotes) in [("footnotes.xml", true), ("endnotes.xml", false)] {
+        if let Some(xml) = read_part(&mut archive, &format!("{dir}/{part}"))? {
+            let notes = read_notes(&xml, &styles, &numbering, &linked);
+            if footnotes {
+                linked.footnotes = notes;
+            } else {
+                linked.endnotes = notes;
+            }
+        }
+    }
+
+    let mut doc = parse_document_xml(&document, &styles, &numbering, &linked);
     doc.title = title;
+    // Keep only the images the text uses.
+    doc.images = images
+        .into_iter()
+        .filter(|image| {
+            doc.paragraphs.iter().any(|p| {
+                p.pieces
+                    .iter()
+                    .any(|piece| matches!(piece, Piece::Image(i) if i.id == image.id))
+            })
+        })
+        .collect();
     Ok(doc)
 }
 
-pub(crate) fn parse_document_xml(xml: &str, styles: &Styles, numbering: &Numbering) -> Document {
+pub(crate) fn parse_document_xml(
+    xml: &str,
+    styles: &Styles,
+    numbering: &Numbering,
+    linked: &Linked,
+) -> Document {
     let root = xml::parse(xml);
     let mut walker = Walker {
         styles,
         numbering,
+        linked,
         doc: Document::default(),
     };
     if let Some(body) = root.find("body") {

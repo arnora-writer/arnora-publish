@@ -48,13 +48,25 @@
   costs: (runt: if s.strict_widows { 300% } else { 100% }),
 )
 #set par(justify: s.justify, leading: gap, spacing: gap, first-line-indent: 0pt)
+#set footnote.entry(separator: line(length: 25%, stroke: 0.4pt), gap: 0.35em, clearance: 1em, indent: 0em)
+#show footnote.entry: set text(size: 0.8em)
+#show footnote.entry: set par(leading: 0.45em, spacing: 0.45em)
 
 // ---------------------------------------------------------------------------
 // Inline text
 // ---------------------------------------------------------------------------
 
+// A note reference: a footnote, or the endnote's number in superscript.
+// Numbers come from Rust (they restart in each chapter), so print and the
+// ebook agree.
+#let note-ref(note, runs) = {
+  if s.notes == "endnotes" { return super(str(note.n)) }
+  footnote(numbering: (..args) => str(note.n), note.paragraphs.map(p => runs(p)).join(parbreak()))
+}
+
 #let run(r) = {
   if r.at("br", default: false) { return linebreak() }
+  if r.at("note", default: none) != none { return note-ref(r.note, rs => rs.map(run).join()) }
   let c = [#r.text]
   if r.at("sc", default: false) { c = smallcaps(c) }
   if r.at("i", default: false) { c = emph(c) }
@@ -132,10 +144,52 @@
     }
     if align-to == "center" { align(center, body) } else { body }
   } else if b.t == "h" {
+    // Subheadings follow the design's heading alignment; the level under
+    // them is set smaller, in italic.
+    let minor = b.at("level", default: 3) > 3
     block(sticky: true, above: line-pitch, below: line-pitch - gap, width: 100%, align(
-      center,
-      text(font: s.heading_font, weight: "semibold", { pre; mk((k: "head")); runs(b.runs) }),
+      if s.heading_align == "left" { left } else { center },
+      text(
+        font: s.heading_font,
+        weight: if minor { "regular" } else { "semibold" },
+        style: if minor { "italic" } else { "normal" },
+        { pre; mk((k: "head")); runs(b.runs) },
+      ),
     ))
+  } else if b.t == "image" {
+    // The manuscript's width (or the full measure), no taller than most of
+    // the text block, with the caption under it.
+    let max-h = inch(s.trim_height_in - s.margins_in.top - s.margins_in.bottom) * 0.7
+    block(width: 100%, breakable: false, above: line-pitch, below: line-pitch, layout(size => {
+      let w = if b.at("width_in", default: none) != none { calc.min(inch(b.width_in), size.width) } else { size.width }
+      if w / b.aspect > max-h { w = max-h * b.aspect }
+      align(center, {
+        pre
+        mk((k: "image", file: b.file))
+        image(b.file, width: w, alt: if b.alt == "" { none } else { b.alt })
+        let caption = b.at("caption", default: ())
+        if caption.len() > 0 {
+          set par(justify: false)
+          block(above: 0.6em, width: calc.max(w, size.width * 0.6), text(size: 0.85em, style: "italic", runs(caption)))
+        }
+      })
+    }))
+  } else if b.t == "notes" {
+    // A chapter's endnotes, numbered, with the text hanging.
+    block(sticky: true, above: 2 * line-pitch, below: line-pitch - gap, width: 100%, align(
+      if s.heading_align == "left" { left } else { center },
+      text(font: s.heading_font, weight: "semibold", { pre; mk((k: "head")); "Notes" }),
+    ))
+    set text(size: 0.88em)
+    for note in b.notes {
+      grid(
+        columns: (1.8em, 1fr),
+        row-gutter: 0pt,
+        text(number-type: "lining", str(note.n) + "."),
+        note.paragraphs.map(p => par(runs(p))).join(),
+      )
+      v(gap, weak: true)
+    }
   } else if b.t == "verse" {
     // Poetry: each line its own paragraph, wrapped lines hanging; a stanza
     // opens with one blank line, so the text stays on the line grid.
@@ -151,13 +205,13 @@
       block(sticky: true, height: body-size, above: gap, below: gap, width: 100%, marker)
     }
   } else if b.t == "quote" {
-    pad(x: indent, b.blocks.enumerate().map(((j, x)) => block-of(x, pre: if j == 0 { pre })).join())
+    block(above: gap + line-pitch / 2, below: gap + line-pitch / 2, pad(x: indent, b.blocks.enumerate().map(((j, x)) => block-of(x, pre: if j == 0 { pre })).join()))
   } else if b.t == "list" {
     let items = b.items.enumerate().map(((i, item)) => item
       .enumerate()
       .map(((j, x)) => block-of(x, pre: if i == 0 and j == 0 { pre }))
       .join())
-    if b.ordered { enum(..items) } else { list(..items) }
+    block(above: gap + line-pitch / 2, below: gap + line-pitch / 2, if b.ordered { enum(..items) } else { list(..items) })
   }
 }
 

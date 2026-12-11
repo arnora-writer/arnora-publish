@@ -10,10 +10,192 @@
 //! lines (`***`, `* * *`, `---`, `___`, `#`, a dinkus), `*italic*`,
 //! `_italic_`, `**bold**`, `__bold__`, `~~strike~~`, `<u>underline</u>`,
 //! `<em>`/`<i>`/`<strong>`/`<b>`, backslash escapes, `[links](url)` (text
-//! kept), and YAML front matter (`title`, `author`). Images, footnotes and HTML
-//! comments are left out and counted.
-use super::read::{is_break_marker, Document, Dropped, Marks, ParaKind, Paragraph, Piece};
+//! kept), YAML front matter (`title`, `author`), images (`![alt](file
+//! "caption")`, PNG or JPEG files next to the manuscript) and footnotes
+//! (`[^1]` with a `[^1]: …` definition, indented lines continuing it). Web
+//! images, other formats and HTML comments are left out and counted.
+use std::collections::HashMap;
+use std::path::Path;
+
+use super::read::{
+    is_break_marker, split_images, Document, Dropped, ImageRef, Marks, ParaKind, Paragraph, Piece,
+};
 use crate::commands::publish::ir::SOURCE_LINE;
+use crate::db::ImportedImage;
+
+/// Upper bound for one image file.
+const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// What inline parsing reads besides the text: footnote definitions, where
+/// image files are, and the images found so far.
+struct Inlines<'a> {
+    dropped: Dropped,
+    /// Footnote label → its paragraphs' source text.
+    notes: HashMap<String, Vec<String>>,
+    base: Option<&'a Path>,
+    images: Vec<ImportedImage>,
+    /// Inside a note: a reference there has nowhere to go.
+    in_note: bool,
+}
+
+/// `%20` and other percent escapes in a link target.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// `file.png "Caption"` → ("file.png", Some("Caption")).
+fn link_target(raw: &str) -> (String, Option<String>) {
+    let raw = raw.trim();
+    let (src, rest) = if let Some(inner) = raw.strip_prefix('<') {
+        match inner.split_once('>') {
+            Some((src, rest)) => (src.to_string(), rest),
+            None => (inner.to_string(), ""),
+        }
+    } else {
+        match raw.split_once(char::is_whitespace) {
+            Some((src, rest)) => (src.to_string(), rest),
+            None => (raw.to_string(), ""),
+        }
+    };
+    let rest = rest.trim();
+    let title = [('"', '"'), ('\'', '\''), ('(', ')')]
+        .iter()
+        .find_map(|(open, close)| rest.strip_prefix(*open)?.strip_suffix(*close))
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty());
+    (src, title)
+}
+
+impl Inlines<'_> {
+    /// The image a Markdown image points at, read from beside the
+    /// manuscript. `None` (counted as left out) for web images, missing
+    /// files and formats other than PNG and JPEG.
+    fn image(&mut self, alt: &str, target: &str) -> Option<ImageRef> {
+        let (src, title) = link_target(target);
+        let lower = src.to_ascii_lowercase();
+        if src.is_empty() || lower.contains("://") || lower.starts_with("data:") {
+            return None;
+        }
+        let path = self.base?.join(percent_decode(&src));
+        let file = std::fs::File::open(&path).ok()?;
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(file, MAX_IMAGE_BYTES + 1),
+            &mut bytes,
+        )
+        .ok()?;
+        if bytes.len() as u64 > MAX_IMAGE_BYTES {
+            return None;
+        }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let image = ImportedImage::new(name, bytes)?;
+        let id = image.id;
+        if !self.images.iter().any(|i| i.id == id) {
+            self.images.push(image);
+        }
+        Some(ImageRef {
+            id,
+            alt: alt.split_whitespace().collect::<Vec<_>>().join(" "),
+            width_in: None,
+            caption: title,
+        })
+    }
+}
+
+/// `[^label]: text` → (label, text).
+fn footnote_definition(line: &str) -> Option<(String, &str)> {
+    let t = unindent(line).strip_prefix("[^")?;
+    let (label, rest) = t.split_once("]:")?;
+    (!label.is_empty() && !label.contains(']')).then(|| (label.to_string(), rest.trim()))
+}
+
+/// Take the footnote definitions out of the body: each `[^label]: text`
+/// line, with the indented lines (and blank lines between them) that
+/// continue it. Returns the body without them and the notes' paragraphs.
+fn extract_footnotes(body: &str) -> (String, HashMap<String, Vec<String>>) {
+    let mut out = String::with_capacity(body.len());
+    let mut notes: HashMap<String, Vec<String>> = HashMap::new();
+    let mut current: Option<(String, Vec<String>, String)> = None;
+    let mut in_fence = false;
+    let finish = |current: &mut Option<(String, Vec<String>, String)>,
+                  notes: &mut HashMap<String, Vec<String>>| {
+        if let Some((label, mut paragraphs, para)) = current.take() {
+            if !para.trim().is_empty() {
+                paragraphs.push(para);
+            }
+            notes.entry(label).or_insert(paragraphs);
+        }
+    };
+    let lines: Vec<&str> = body.split_inclusive('\n').collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let raw = lines[i];
+        let line = raw.trim_end_matches(['\n', '\r']);
+        i += 1;
+        let trimmed = line.trim();
+        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
+            in_fence = !in_fence;
+        }
+        if !in_fence {
+            if let Some((label, text)) = footnote_definition(line) {
+                finish(&mut current, &mut notes);
+                current = Some((label, Vec::new(), text.to_string()));
+                continue;
+            }
+            if let Some((_, paragraphs, para)) = current.as_mut() {
+                let indented = line.starts_with("    ") || line.starts_with('\t');
+                if trimmed.is_empty() {
+                    // A blank line ends the note unless an indented line follows.
+                    let next_indented = lines[i..]
+                        .iter()
+                        .map(|l| l.trim_end_matches(['\n', '\r']))
+                        .find(|l| !l.trim().is_empty())
+                        .is_some_and(|l| l.starts_with("    ") || l.starts_with('\t'));
+                    if next_indented {
+                        if !para.trim().is_empty() {
+                            paragraphs.push(std::mem::take(para));
+                        }
+                        continue;
+                    }
+                    finish(&mut current, &mut notes);
+                    // The definition's own blank line goes with it.
+                    if out.is_empty() || out.ends_with("\n\n") {
+                        continue;
+                    }
+                } else if indented || !para.is_empty() && !line.starts_with(['#', '>']) {
+                    // An indented line, or a lazy continuation of the text.
+                    if !para.is_empty() {
+                        para.push(SOURCE_LINE);
+                    }
+                    para.push_str(trimmed);
+                    continue;
+                } else {
+                    finish(&mut current, &mut notes);
+                }
+            }
+        }
+        out.push_str(raw);
+    }
+    finish(&mut current, &mut notes);
+    (out, notes)
+}
 
 #[cfg(test)]
 #[path = "markdown_tests.rs"]
@@ -351,6 +533,9 @@ enum Mark {
 enum Token {
     Text(String),
     Break,
+    Image(ImageRef),
+    /// A footnote reference with its definition's paragraphs.
+    Note(Vec<Vec<Piece>>),
     /// A delimiter run: its marks, the literal text, and whether it can open
     /// or close.
     Delim {
@@ -374,8 +559,9 @@ fn tag_mark(name: &str) -> Option<Mark> {
 }
 
 /// `[text](url)` or `![alt](url)` starting at `chars[i]` (`[` or `!`):
-/// the visible text and the index after it.
-fn link_at(chars: &[char], i: usize) -> Option<(String, usize, bool)> {
+/// the visible text, the index after it, whether it's an image, and the
+/// target (url and title) as written.
+fn link_at(chars: &[char], i: usize) -> Option<(String, usize, bool, String)> {
     let image = chars[i] == '!';
     let start = if image { i + 1 } else { i };
     if chars.get(start) != Some(&'[') {
@@ -402,10 +588,11 @@ fn link_at(chars: &[char], i: usize) -> Option<(String, usize, bool)> {
     }
     let end = chars[close + 2..].iter().position(|c| *c == ')')? + close + 2;
     let text: String = chars[start + 1..close].iter().collect();
-    Some((text, end + 1, image))
+    let target: String = chars[close + 2..end].iter().collect();
+    Some((text, end + 1, image, target))
 }
 
-fn tokenize(text: &str, dropped: &mut Dropped) -> Vec<Token> {
+fn tokenize(text: &str, ctx: &mut Inlines) -> Vec<Token> {
     let chars: Vec<char> = text.chars().collect();
     let mut tokens = Vec::new();
     let mut buf = String::new();
@@ -441,14 +628,20 @@ fn tokenize(text: &str, dropped: &mut Dropped) -> Vec<Token> {
                 }
             }
             '[' | '!' if link_at(&chars, i).is_some() => {
-                let (inner, next, image) = link_at(&chars, i).expect("checked");
+                let (inner, next, image, target) = link_at(&chars, i).expect("checked");
                 if image {
-                    dropped.images += 1;
+                    match ctx.image(&inner, &target) {
+                        Some(image) => {
+                            flush(&mut buf, &mut tokens);
+                            tokens.push(Token::Image(image));
+                        }
+                        None => ctx.dropped.images += 1,
+                    }
                 } else if inner.starts_with('^') {
-                    dropped.notes += 1;
+                    ctx.dropped.notes += 1;
                 } else {
                     flush(&mut buf, &mut tokens);
-                    tokens.extend(tokenize(&inner, dropped));
+                    tokens.extend(tokenize(&inner, ctx));
                 }
                 i = next;
             }
@@ -456,7 +649,28 @@ fn tokenize(text: &str, dropped: &mut Dropped) -> Vec<Token> {
                 // A footnote reference: `[^1]`.
                 match chars[i..].iter().position(|c| *c == ']') {
                     Some(end) => {
-                        dropped.notes += 1;
+                        let label: String = chars[i + 2..i + end].iter().collect();
+                        let note = (!ctx.in_note)
+                            .then(|| ctx.notes.get(&label).cloned())
+                            .flatten();
+                        match note {
+                            Some(paragraphs) => {
+                                flush(&mut buf, &mut tokens);
+                                ctx.in_note = true;
+                                let pieces: Vec<Vec<Piece>> = paragraphs
+                                    .iter()
+                                    .map(|p| inline_pieces(p, ctx))
+                                    .filter(|p| !p.is_empty())
+                                    .collect();
+                                ctx.in_note = false;
+                                if pieces.is_empty() {
+                                    ctx.dropped.notes += 1;
+                                } else {
+                                    tokens.push(Token::Note(pieces));
+                                }
+                            }
+                            None => ctx.dropped.notes += 1,
+                        }
                         i += end + 1;
                     }
                     None => {
@@ -570,8 +784,8 @@ fn pair(tokens: &mut [Token]) -> Vec<bool> {
     paired
 }
 
-fn inline_pieces(text: &str, dropped: &mut Dropped) -> Vec<Piece> {
-    let mut tokens = tokenize(text, dropped);
+fn inline_pieces(text: &str, ctx: &mut Inlines) -> Vec<Piece> {
+    let mut tokens = tokenize(text, ctx);
     let paired = pair(&mut tokens);
     let mut pieces: Vec<Piece> = Vec::new();
     let mut active: Vec<Mark> = Vec::new();
@@ -595,6 +809,8 @@ fn inline_pieces(text: &str, dropped: &mut Dropped) -> Vec<Piece> {
         match token {
             Token::Text(t) => push_text(&mut pieces, t, &active),
             Token::Break => pieces.push(Piece::Break),
+            Token::Image(image) => pieces.push(Piece::Image(image.clone())),
+            Token::Note(paragraphs) => pieces.push(Piece::Note(paragraphs.clone())),
             Token::Tag(mark, true) => active.push(*mark),
             Token::Tag(mark, false) => {
                 if let Some(pos) = active.iter().rposition(|m| m == mark) {
@@ -642,10 +858,26 @@ fn join_lines(lines: &[String]) -> String {
     out
 }
 
-/// Read Markdown text into classified paragraphs.
+/// Read Markdown text into classified paragraphs. Images aren't read (there
+/// is no folder to find them in); see [`read_markdown_in`].
+#[cfg(test)]
 pub(crate) fn read_markdown(text: &str) -> MarkdownDocument {
+    read_markdown_in(text, None)
+}
+
+/// Read Markdown text into classified paragraphs, with image files found
+/// relative to `base` (the manuscript's folder).
+pub(crate) fn read_markdown_in(text: &str, base: Option<&Path>) -> MarkdownDocument {
     let (front_matter, body) = split_front_matter(strip_bom(text));
-    let (blocks, mut dropped) = read_blocks(body);
+    let (body, notes) = extract_footnotes(body);
+    let (blocks, dropped) = read_blocks(&body);
+    let mut ctx = Inlines {
+        dropped,
+        notes,
+        base,
+        images: Vec::new(),
+        in_note: false,
+    };
     let mut paragraphs = Vec::new();
     for block in blocks {
         let pieces = match block.kind {
@@ -660,19 +892,25 @@ pub(crate) fn read_markdown(text: &str) -> MarkdownDocument {
                 }
                 pieces
             }
-            _ => inline_pieces(&join_lines(&block.lines), &mut dropped),
+            _ => inline_pieces(&join_lines(&block.lines), &mut ctx),
         };
-        let paragraph = Paragraph {
-            kind: block.kind,
-            pieces,
-        };
-        // A line of only an image, say, leaves nothing to keep.
-        if matches!(block.kind, ParaKind::Blank | ParaKind::SceneBreak)
-            || !paragraph.text().is_empty()
-        {
-            paragraphs.push(paragraph);
+        if matches!(block.kind, ParaKind::Blank | ParaKind::SceneBreak) {
+            paragraphs.push(Paragraph {
+                kind: block.kind,
+                pieces,
+            });
+            continue;
         }
+        // A line of only a web image, say, leaves nothing to keep.
+        paragraphs.extend(
+            split_images(block.kind, pieces)
+                .into_iter()
+                .filter(|p| p.kind == ParaKind::Figure || !p.text().is_empty()),
+        );
     }
+    let Inlines {
+        dropped, images, ..
+    } = ctx;
     // A single `#` heading that comes before any other heading is the book's
     // title, like Word's Title style: it names the book.
     let h1s = paragraphs
@@ -698,6 +936,7 @@ pub(crate) fn read_markdown(text: &str) -> MarkdownDocument {
             paragraphs,
             dropped,
             title: front_matter.title.clone(),
+            images,
         },
         front_matter,
     }

@@ -276,9 +276,10 @@ pub fn compile_with_files(
     }
 }
 
-/// Compile the bundled book template against a book's JSON.
-pub fn compile_book(data: Vec<u8>) -> Result<Compiled, String> {
-    compile_source(TEMPLATE, data)
+/// Compile the bundled book template against a book's JSON and its image
+/// files.
+pub fn compile_book(data: Vec<u8>, files: Vec<(&str, Vec<u8>)>) -> Result<Compiled, String> {
+    compile_with_files(TEMPLATE, data, files)
 }
 
 #[cfg(test)]

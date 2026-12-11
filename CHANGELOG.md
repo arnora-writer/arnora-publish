@@ -10,6 +10,15 @@
   indents for long lines, one poem per page or run on, in print and in the EPUB.
 - Large print and compact margins switches in Design. Preflight warns when a large
   print book's body text is under 16pt.
+- Pictures from Word, Markdown and Scrivener, with captions and alt text, placed in
+  print and the EPUB. Preflight warns when a picture prints below 300 ppi, and when a
+  black-and-white platform gets a colour picture.
+- Footnotes and endnotes from Word and Markdown. Print sets them at the foot of the
+  page or after each chapter (the new **Notes** setting in Design); the EPUB links
+  each note number to a list at the end of the chapter and back.
+- Subheadings below chapter level, with spacing around block quotes and lists in print.
+- Grayling, a new built-in design for nonfiction.
+- The import preview says how many pictures and notes came through.
 
 ### Bug Fixes
 

@@ -38,6 +38,9 @@ typst = "=0.15.1"
 typst-layout = "=0.15.1"
 typst-pdf = "=0.15.1"
 typst-render = "=0.15.1"
+# Flattens transparent manuscript PNGs onto white (PDF/A-1b allows no
+# transparency). Already built for Typst at this version and these features.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [dev-dependencies]
 tiny-skia = "0.12"

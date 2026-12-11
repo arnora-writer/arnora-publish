@@ -47,6 +47,7 @@ fn inputs() -> PrintInputs {
         trim_in: (5.0, 8.0),
         year: 2026,
         page_source: None,
+        images: Default::default(),
     }
 }
 
@@ -186,6 +187,7 @@ fn openers_get_drop_caps_and_lead_ins() {
             drop_cap: true,
             lead_in: true,
         },
+        &mut Vec::new(),
     );
     let PrintBlock::P {
         drop, words, runs, ..
@@ -205,6 +207,7 @@ fn openers_get_drop_caps_and_lead_ins() {
             drop_cap: false,
             lead_in: true,
         },
+        &mut Vec::new(),
     );
     let PrintBlock::P {
         drop, runs, indent, ..
@@ -228,6 +231,7 @@ fn openers_get_drop_caps_and_lead_ins() {
             drop_cap: true,
             lead_in: false,
         },
+        &mut Vec::new(),
     );
     assert!(matches!(p, PrintBlock::P { drop: None, .. }));
 }

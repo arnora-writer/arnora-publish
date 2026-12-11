@@ -7,6 +7,8 @@ pub mod kindling_derived;
 pub mod library;
 pub mod menu;
 pub mod parsers;
+#[cfg(test)]
+pub(crate) mod test_images;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
