@@ -14,7 +14,12 @@ computer, with no account and no internet connection.
 4. Choose where to save the book. A book is one `.arnorabook` file that holds the
    manuscript, its editions and their settings. Keep it next to your manuscript.
 
-Your recent books appear on the start screen. **Open a book…** opens any other.
+Your recent books appear on the start screen and under **File > Open Recent**. **Open a
+book…** (or **File > Open Book…**) opens any other.
+
+You can also drag a file onto the window: a `.arnorabook` opens that book, and a
+manuscript starts a new book from it. With a book open, dropping its manuscript runs
+**Update manuscript** with that file.
 
 **Tips for the manuscript**
 
@@ -46,8 +51,12 @@ The sections on the left:
 
 - **Book setup**: title, subtitle, series, ISBN and the pen-name profile. A pen-name
   profile fills the author line, the copyright page, the "Also by" list and the author
-  bio. For an EPUB, also the cover image, store description and subjects, and **Tuned
-  for** (every store, Kindle, Apple Books, Kobo or Google Play Books).
+  bio. For an EPUB, also the cover image, store description and subjects, **Tuned
+  for** (every store, Kindle, Apple Books, Kobo or Google Play Books), **Print page
+  numbers from** (a print edition whose page numbers the EPUB carries, so readers can
+  match pages with the paperback; Apple Books shows them) and **Also save a Kobo
+  sideload copy** (a `.kepub.epub` beside the EPUB, for copying straight onto a Kobo
+  reader; upload the ordinary `.epub` to the Kobo store).
 - **Matter**: the pages before and after the story (title page, copyright, dedication,
   contents, acknowledgements, about the author and more). Add, remove and reorder them.
   Type their text plainly: a blank line between paragraphs, `*italic*` and `**bold**`.
@@ -72,9 +81,12 @@ export; warnings don't.
   doesn't publish its spine formula, the sheet says the spine is an estimate: check it
   against the platform's own cover template.
 - **Export EPUB** writes the ebook and, if [EPUBCheck](https://www.w3.org/publishing/epubcheck/)
-  is installed, checks it the same way the stores do.
+  is installed, checks it the same way the stores do. Print page numbers are worked out
+  from the print edition's layout when you export, so the export takes a little longer
+  with them on. They are accurate to the paragraph: a page that begins mid-paragraph is
+  marked at the next one.
 
-**Export all…** at the top writes every edition into one folder: each print PDF with
+**Export all…** at the top (or **File > Export All…**) writes every edition into one folder: each print PDF with
 its cover spec, and each EPUB. An edition that preflight blocks is skipped and listed
 with the reason; the others still export. Files from an earlier run with the same
 names are replaced.
@@ -87,7 +99,8 @@ Arnora Publish doesn't edit prose. When you change the manuscript:
 
 1. Save your changes in Word, Google Docs (download it again as `.docx`), Scrivener or
    your Markdown file.
-2. In Arnora Publish choose **Update manuscript…**. It shows what changed: new, removed,
+2. In Arnora Publish choose **Update manuscript…** (or **File > Update Manuscript…**, or
+   drop the manuscript on the window). It shows what changed: new, removed,
    renamed and edited chapters.
 3. Choose **Update the book**. Editions, matter and design stay as they are, and
    renamed or moved chapters keep their settings.
@@ -96,7 +109,8 @@ If you moved the manuscript, **Find the manuscript…** points the book at its n
 
 ## 6. Settings
 
-Open **Settings** from the library or from a book.
+Open **Settings** from the library or from a book, or with **Settings…** in the app menu
+(macOS) or the File menu (Windows and Linux).
 
 - **Theme**: match the computer, or always light or dark.
 - **New books**: the folder the save dialog starts in when you make a book file.
@@ -108,3 +122,10 @@ Open **Settings** from the library or from a book.
 - **Import from Arnora Writer**: if you used Arnora Writer, this brings over your own
   presets and pen-name profiles once. Arnora Writer's files are only read, never
   changed. If its data is somewhere unusual, choose its `kindling.db` file.
+
+## 7. Help and new versions
+
+The **Help** menu opens this guide, the release notes and the releases page on GitHub in
+your browser. **Check for Updates…** shows the latest version there; download it if it's
+newer than yours (the start screen shows your version). Arnora Publish itself never goes
+online.

@@ -71,6 +71,16 @@ write_samples -- --ignored` (preset PDFs) and `... write_book_file_samples -- --
   `settings.ebook.store`. Every limit is optional; a profile checks only what its store
   publishes, and its tweaks (`cover_in_reading_order`, `specified_fonts`) change the
   package. Store problems are preflight warnings, never errors.
+  `publish/page_list.rs`: an ebook's print page list. `settings.ebook.page_numbers_from`
+  names a print edition; on export (`build_epub_export`, never the preview) it is laid
+  out with `page_marks` on, and `book.typ`'s `<pg>` markers (part pages, chapter blocks)
+  give each folio's place. `publish/kepub.rs`: the Kobo sideload copy
+  (`settings.ebook.kobo_copy`), koboSpans added to the bodies when zipping.
+- `src-tauri/src/menu.rs`: the app menu, built once (`install`); `refresh_menu` refills
+  Open Recent and enables the book items in place. Clicks reach the frontend as a `menu`
+  event (`src/lib/desktop.ts`, which also handles drag and drop); Help items open GitHub
+  pages in the browser from Rust. The workspace picks up Update manuscript / Export all
+  through `app.workspaceRequest`.
 - `src-tauri/src/kindling_derived/`: helpers ported from Kindling, so their origin is
   obvious.
 - `src-tauri/src/library/`: the app library (`library.sqlite` in the app-data folder,

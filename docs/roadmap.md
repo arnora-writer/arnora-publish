@@ -51,6 +51,9 @@ phase that adds new IR content after it.
 
 ## Phase 7: Quick wins
 
+**Status:** built (2026-12-11). The bodymatter landmark already existed in 0.1.0; this
+phase added the EPUB 2 `<guide>` that Google Play Books reads for its sample start.
+
 **Scope**
 
 - **App menu.** A native menu (Tauri `Menu`) with File: New Book from Manuscript…, Open
