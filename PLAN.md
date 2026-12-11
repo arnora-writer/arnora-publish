@@ -169,6 +169,8 @@ Also from the fork's release notes: drop the updater signing and `latest.json` s
 
 ## 10. Later ideas (not in v1)
 
+The post-0.1.0 phases (7 onwards) are in [`docs/roadmap.md`](docs/roadmap.md).
+
 Large-print editions, IngramSpark-specific ebook, audiobook script export, fixed-layout EPUB for illustrated books, EPUB import (re-layout an existing ebook), and a PDF/X-1a output if a printer asks for it.
 
 ## Sources
