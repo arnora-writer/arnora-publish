@@ -80,10 +80,33 @@
 // ---------------------------------------------------------------------------
 // Drop cap: the initial spans `lines` lines; the words beside it are set in
 // a narrower measure, found by measuring, and the rest of the paragraph
-// continues at full width.
+// continues at full width. When the opening paragraph is shorter than the
+// initial, the next paragraph (`follow`, its runs) carries on beside it, so
+// no gap is left under the opening line.
 // ---------------------------------------------------------------------------
 
-#let dropcap(letter, words, lines: 3, lead: false, pre: none) = layout(size => {
+// A paragraph's runs split into words at spaces, each word keeping its
+// runs' styles (a word can span several runs).
+#let run-words(rs) = {
+  let words = ((),)
+  for r in rs {
+    if r.at("br", default: false) or r.at("note", default: none) != none {
+      words.at(-1).push(r)
+      continue
+    }
+    for (j, part) in r.text.split(" ").enumerate() {
+      if j > 0 and words.at(-1).len() > 0 { words.push(()) }
+      if part != "" {
+        let piece = r
+        piece.insert("text", part)
+        words.at(-1).push(piece)
+      }
+    }
+  }
+  words.filter(w => w.len() > 0)
+}
+
+#let dropcap(letter, words, lines: 2, lead: false, pre: none, follow: none, follow-pre: none) = layout(size => {
   let pieces = words.map(w => runs(w))
   let probe = measure(text(font: s.heading_font, size: 10pt, top-edge: "cap-height", bottom-edge: "baseline", letter))
   let body-cap = measure(text(top-edge: "cap-height", bottom-edge: "baseline", "H")).height
@@ -92,48 +115,49 @@
   let initial = text(font: s.heading_font, size: cap-size, top-edge: "cap-height", bottom-edge: "baseline", letter)
   let width = measure(initial).width + 0.12em
   let side = size.width - width
-  let fits(k) = {
-    let h = measure(block(width: side, par(pieces.slice(0, k).join([ ])))).height
-    h <= lines * line-pitch - gap + 0.1pt
+  let room = lines * line-pitch - gap + 0.1pt
+  // Largest k in 0..=n with `fits(k)`, for a test that holds up to some k.
+  let largest(n, fits) = {
+    let lo = 0
+    let hi = n
+    while lo < hi {
+      let mid = calc.div-euclid(lo + hi + 1, 2)
+      if fits(mid) { lo = mid } else { hi = mid - 1 }
+    }
+    lo
   }
-  // Largest k with the first k words fitting in `lines` lines.
-  let lo = 0
-  let hi = pieces.len()
-  while lo < hi {
-    let mid = calc.div-euclid(lo + hi + 1, 2)
-    if fits(mid) { lo = mid } else { hi = mid - 1 }
-  }
-  let k = lo
+  let k = largest(pieces.len(), k => measure(block(width: side, par(pieces.slice(0, k).join([ ])))).height <= room)
   let first = pieces.slice(0, k).join([ ])
   let rest = pieces.slice(k)
   let all-fit = rest.len() == 0
-  // A paragraph shorter than the initial would leave a gap under it, so the
-  // initial shrinks to the lines the words fill, and a one-line paragraph
-  // gets a raised initial that sits on its first line.
-  if all-fit and lines > 1 {
-    let used-height = measure(block(width: side, par(first))).height
-    let used = calc.max(1, calc.round((used-height + gap) / line-pitch))
-    if used < lines {
-      if used > 1 { return dropcap(letter, words, lines: used, lead: lead, pre: pre) }
-      return par({
-        pre
-        if lead { mk((k: "text")) }
-        box(initial)
-        h(0.04em)
-        first
-      })
-    }
-  }
+  // The next paragraph's words that fit beside the initial too.
+  let more = if follow == none { () } else { run-words(follow.runs).map(w => runs(w)) }
+  let follow-indent = if follow != none and follow.at("indent", default: false) { indent } else { 0pt }
+  let next-par(ws, last) = par(
+    first-line-indent: (amount: follow-indent, all: true),
+    { follow-pre; ws.join([ ]); if not last { linebreak(justify: s.justify) } },
+  )
+  let j = if all-fit and more.len() > 0 {
+    largest(more.len(), j => j == 0 or measure(block(width: side, { par(first); next-par(more.slice(0, j), true) })).height <= room)
+  } else { 0 }
+  let carried = more.slice(0, j)
+  let remaining = more.slice(j)
   block(
     width: 100%,
     height: if all-fit { lines * line-pitch - gap } else { auto },
     spacing: gap,
     {
       place(top + left, dy: 0.8em - body-cap, { pre; if lead { mk((k: "text")) }; initial })
-      pad(left: width, par(if all-fit { first } else { first + linebreak(justify: s.justify) }))
+      pad(left: width, {
+        par(if all-fit { first } else { first + linebreak(justify: s.justify) })
+        if j > 0 { next-par(carried, remaining.len() == 0) }
+      })
     },
   )
   if not all-fit { par(rest.join([ ])) }
+  if follow != none {
+    if j == 0 { next-par(more, true) } else if remaining.len() > 0 { par(remaining.join([ ])) }
+  }
 })
 
 // ---------------------------------------------------------------------------
@@ -150,12 +174,12 @@
 
 // `pre` is invisible content (a page marker) placed inside the block's first
 // line, so it reports the page the block starts on.
-#let block-of(b, lead: false, pre: none) = {
+#let block-of(b, lead: false, pre: none, follow: none, follow-pre: none) = {
   if b.t == "p" {
     let amount = if b.at("indent", default: false) { indent } else { 0pt }
     let align-to = b.at("align", default: "start")
     let body = if b.at("drop", default: none) != none {
-      dropcap(b.drop, b.words, lead: lead, pre: pre)
+      dropcap(b.drop, b.words, lead: lead, pre: pre, follow: follow, follow-pre: follow-pre)
     } else {
       par(first-line-indent: (amount: amount, all: true), { pre; if lead { mk((k: "text")) }; runs(b.runs) })
     }
@@ -234,10 +258,30 @@
 
 // The first paragraph after a heading carries a marker, so preflight can
 // tell when the two land on different pages. `lead` marks the first block.
+// A drop-cap paragraph takes the plain paragraph after it along, so that
+// paragraph can carry on beside the initial when the first one is short.
+#let plain-par(b) = (
+  b != none and b.t == "p" and b.at("drop", default: none) == none and b.at("align", default: "start") == "start"
+)
 #let blocks(bs, lead: false, marks: false) = {
   let prev = if lead { "h" } else { none }
+  let skip = false
   for (i, b) in bs.enumerate() {
-    block-of(b, lead: prev == "h", pre: if marks { page-mark(i) })
+    if skip {
+      skip = false
+      prev = b.t
+      continue
+    }
+    let next = bs.at(i + 1, default: none)
+    let takes = b.t == "p" and b.at("drop", default: none) != none and plain-par(next)
+    block-of(
+      b,
+      lead: prev == "h",
+      pre: if marks { page-mark(i) },
+      follow: if takes { next },
+      follow-pre: if takes and marks { page-mark(i + 1) },
+    )
+    skip = takes
     prev = b.t
   }
 }

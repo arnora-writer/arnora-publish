@@ -1657,21 +1657,22 @@ fn a_short_opening_paragraph_leaves_no_gap_under_the_drop_cap() {
         text_lines(&doc.pages()[page].frame, 0.0, &mut lines);
         lines
     };
-    // One line: the next paragraph starts on the very next line.
+    // One line: the next paragraph starts on the very next line, beside the
+    // two-line initial, so the cap never leaves a blank line under the opener.
     let lines = lines_on(page_with("problem."));
     let gap = baseline_of(&lines, "Or,") - baseline_of(&lines, "problem.");
     assert!(
         gap < pitch * 1.5,
         "one-line opener: {gap}pt for a {pitch}pt line"
     );
-    // Two lines: the initial spans two lines, and the next paragraph follows.
+    // Two lines: the opener fills the cap's two lines and the next paragraph follows.
     let lines = lines_on(page_with("Plainly"));
     let gap = baseline_of(&lines, "Plainly") - baseline_of(&lines, "barn");
     assert!(
         gap < pitch * 2.5,
         "two-line opener: {gap}pt for a {pitch}pt line"
     );
-    // A long paragraph still wraps three lines beside the initial.
+    // A long paragraph runs on past the cap as usual.
     let lines = lines_on(page_with("Afterwards"));
     let gap = baseline_of(&lines, "Afterwards") - baseline_of(&lines, "meant");
     assert!(
