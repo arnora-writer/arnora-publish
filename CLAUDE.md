@@ -16,8 +16,8 @@ which is the source to port code from; see `NOTICE.md`.
 - **Layout only.** The app never edits prose. Text fixes happen in the source file, then
   the book is updated by re-importing it.
 - **No real brand names** for presets, and no real imprint names, pen names or book
-  titles anywhere in code, tests or fixtures. Built-in presets are Stargazer, Moonfish
-  and Bitterling (ids fixed). Fixtures use fictional names (e.g. Mara Quill, The Lantern
+  titles anywhere in code, tests or fixtures. Built-in presets are Stargazer, Moonfish,
+  Bitterling, Sunfish (large print), Minnow (compact) and Lyretail (poetry), ids fixed. Fixtures use fictional names (e.g. Mara Quill, The Lantern
   Ledger, Northlight Books).
 - **MIT licence.** Keep Josh Smith's copyright line in `LICENSE`. List anything ported
   from Kindling or Arnora Writer in `NOTICE.md`.
@@ -51,6 +51,11 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
 - Page review: preflight `Issue`s carry `page`, `at` (0 to 1 down the trim) and an
   optional `fix` (today only `ornament`, from the scene id that `book.typ` puts on each
   `break` marker). `PrintPreviewPane` draws the markers; the fix writes print flags.
+- Poetry (`PresetSettings.verse`): the IR keeps blank lines as `Paragraph.gap_before`
+  and soft-wrapped Markdown lines as `Inline::SourceLine` (stored as U+2028); prose
+  ignores both, and `print_layout` turns verse paragraphs into `PrintBlock::Verse`.
+  `run_on_chapters` lets chapters follow on. `large_print` and `compact_margins` feed
+  preflight and `Platform::compact_margins`.
 - `src-tauri/src/parsers/`: manuscript readers. `docx/` reads `.docx` and Markdown,
   `scrivener/` reads Scrivener 3 projects (Draft folder only, honouring "Include in
   Compile"; `rtf.rs` turns `content.rtf` into HTML). All return a `ParsedDocx` (book,

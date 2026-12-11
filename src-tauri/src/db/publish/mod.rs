@@ -109,9 +109,13 @@ pub fn initialize(conn: &Connection) -> Result<()> {
 pub const STARGAZER_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c01";
 pub const MOONFISH_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c02";
 pub const BITTERLING_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c03";
+pub const SUNFISH_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c04";
+pub const MINNOW_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c05";
+pub const LYRETAIL_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c06";
 
-/// The three built-in presets from PLAN.md section 5: generic starting points,
-/// not tied to any imprint, to tune against real books.
+/// The built-in presets: the three from PLAN.md section 5, generic starting
+/// points not tied to any imprint, then large print, compact and poetry
+/// designs (roadmap Phase 10).
 pub fn builtin_presets() -> Vec<(&'static str, &'static str, PresetSettings)> {
     let base = PresetSettings::default();
     vec![
@@ -157,6 +161,69 @@ pub fn builtin_presets() -> Vec<(&'static str, &'static str, PresetSettings)> {
                 drop_cap: false,
                 small_caps_lead_in: false,
                 scene_break_glyph: "⁂".into(),
+                ..base.clone()
+            },
+        ),
+        (
+            // Large print: 16pt Literata (a high-legibility text face with a
+            // large x-height) on generous leading, ragged right with no
+            // hyphenation, as large print guidelines ask.
+            SUNFISH_PRESET_ID,
+            "Sunfish",
+            PresetSettings {
+                body_font: "Literata".into(),
+                heading_font: "Literata".into(),
+                body_size_pt: 16.0,
+                leading_pt: 22.0,
+                justify: false,
+                hyphenation: false,
+                chapter_sink_in: 1.5,
+                chapter_number_style: ChapterNumberStyle::Numeral,
+                heading_align: HeadingAlign::Left,
+                drop_cap: false,
+                small_caps_lead_in: false,
+                scene_break_glyph: "* * *".into(),
+                large_print: true,
+                ..base.clone()
+            },
+        ),
+        (
+            // Compact: for 5 x 8 and other small trims. Slightly smaller type,
+            // a shallower chapter sink and margins nearer the minimums.
+            MINNOW_PRESET_ID,
+            "Minnow",
+            PresetSettings {
+                body_font: "Spectral".into(),
+                heading_font: "Spectral".into(),
+                body_size_pt: 10.0,
+                leading_pt: 13.0,
+                chapter_sink_in: 1.0,
+                drop_cap: false,
+                small_caps_lead_in: true,
+                scene_break_glyph: "·  ·  ·".into(),
+                compact_margins: true,
+                ..base.clone()
+            },
+        ),
+        (
+            // Poetry: lines as written, one poem per page.
+            LYRETAIL_PRESET_ID,
+            "Lyretail",
+            PresetSettings {
+                body_font: "EB Garamond".into(),
+                heading_font: "EB Garamond".into(),
+                body_size_pt: 11.5,
+                leading_pt: 15.0,
+                justify: false,
+                hyphenation: false,
+                chapter_sink_in: 1.0,
+                chapter_number_style: ChapterNumberStyle::None,
+                heading_align: HeadingAlign::Left,
+                drop_cap: false,
+                small_caps_lead_in: false,
+                scene_break_glyph: "*".into(),
+                running_heads: RunningHeads::AuthorTitle,
+                verse: true,
                 ..base
             },
         ),

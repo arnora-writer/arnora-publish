@@ -173,7 +173,10 @@ fn lead_in_stops_at_a_phrase_or_four_words() {
 #[test]
 fn openers_get_drop_caps_and_lead_ins() {
     let blocks = blocks_from_html("<p>The lamp was lit. Then more.</p>");
-    let Block::Paragraph { inlines, indent } = &blocks[0] else {
+    let Block::Paragraph {
+        inlines, indent, ..
+    } = &blocks[0]
+    else {
         panic!()
     };
     let both = paragraph(

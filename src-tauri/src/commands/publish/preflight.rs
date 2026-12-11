@@ -10,7 +10,7 @@
 use super::platform::Platform;
 use super::print_pdf::Layout;
 use super::typst_world::has_family;
-use crate::db::publish::{Edition, Paper};
+use crate::db::publish::{Edition, Paper, LARGE_PRINT_MIN_PT};
 use serde::Serialize;
 use std::collections::BTreeSet;
 use typst::foundations::{Dict, Label, Selector, Value};
@@ -248,7 +248,15 @@ pub fn check_print(layout: &Layout, edition: &Edition, platform: &Platform) -> V
     }
 
     // Settings.
-    if s.body_size_pt + 1e-3 < MIN_BODY_PT {
+    if s.large_print && s.body_size_pt + 1e-3 < LARGE_PRINT_MIN_PT {
+        issues.push(Issue::warning(
+            "large-print-size",
+            format!(
+                "This is a large print design, but the body text is {}pt. Readers and libraries expect large print to be at least {LARGE_PRINT_MIN_PT}pt.",
+                s.body_size_pt
+            ),
+        ));
+    } else if s.body_size_pt + 1e-3 < MIN_BODY_PT {
         issues.push(Issue::warning(
             "small-body",
             format!(
@@ -537,7 +545,9 @@ fn check_markers(marks: &[Marker], metrics: Metrics) -> Vec<Issue> {
                     );
                 }
             }
-            "end" if m.page > chapter_start && chapter_start > 0 => {
+            // An end marker at the very top of a page holds no text of its
+            // own: the chapter filled the page before and the marker spilled.
+            "end" if m.page > chapter_start && chapter_start > 0 && m.y - top >= pitch * 0.5 => {
                 let lines = ((m.y - top + gap) / pitch).round().max(1.0);
                 if lines <= SHORT_LAST_PAGE_LINES as f64 {
                     let title = m.text("chapter");

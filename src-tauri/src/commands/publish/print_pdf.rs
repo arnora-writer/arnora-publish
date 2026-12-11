@@ -177,7 +177,11 @@ pub fn lay_out(
             let mut band = 0;
             loop {
                 let guess = platform.gutter[band].max_pages as usize;
-                doc.settings.margins_in = platform.default_margins(guess, bleed);
+                doc.settings.margins_in = if doc.settings.compact_margins {
+                    platform.compact_margins(guess, bleed)
+                } else {
+                    platform.default_margins(guess, bleed)
+                };
                 let compiled = compile_doc(&doc)?;
                 passes += 1;
                 let pages = compiled.document.pages().len();

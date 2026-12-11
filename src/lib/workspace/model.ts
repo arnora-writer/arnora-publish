@@ -262,13 +262,21 @@ export function editionPreset(edition: Edition, presets: Preset[]): Preset | und
 }
 
 /** The preset's settings with the edition's overrides applied. */
+/** Preset switches added after 0.2.0; presets saved earlier lack them. */
+const LATER_SWITCHES: Partial<PresetSettings> = {
+  large_print: false,
+  compact_margins: false,
+  verse: false,
+  run_on_chapters: false,
+};
+
 export function effectiveSettings(
   preset: PresetSettings,
   overrides: Partial<PresetSettings>
 ): PresetSettings {
-  const merged = { ...preset };
+  const merged = { ...LATER_SWITCHES, ...preset };
   for (const key of Object.keys(overrides) as (keyof PresetSettings)[]) {
-    if (key in preset && overrides[key] !== undefined && overrides[key] !== null) {
+    if (key in merged && overrides[key] !== undefined && overrides[key] !== null) {
       (merged as Record<string, unknown>)[key] = overrides[key];
     }
   }
@@ -286,7 +294,7 @@ export function withOverride<K extends keyof PresetSettings>(
   value: PresetSettings[K]
 ): Partial<PresetSettings> {
   const next = { ...overrides };
-  if (preset[key] === value) delete next[key];
+  if ({ ...LATER_SWITCHES, ...preset }[key] === value) delete next[key];
   else next[key] = value;
   return next;
 }

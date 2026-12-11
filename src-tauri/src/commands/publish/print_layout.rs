@@ -52,6 +52,12 @@ pub struct PrintSettings {
     /// Ask the template for page markers on chapter blocks (an EPUB's print
     /// page list reads them). Off for ordinary PDFs.
     pub page_marks: bool,
+    /// Poetry layout (smaller chapter titles; verse blocks carry the rest).
+    pub verse: bool,
+    /// Default margins nearer the platform minimums.
+    pub compact_margins: bool,
+    /// A large print design, for preflight's minimum size check.
+    pub large_print: bool,
 }
 
 /// Where a section's first page falls.
@@ -115,6 +121,8 @@ pub enum PrintSection {
         title_runs: Vec<PrintRun>,
         show_title: bool,
         recto: bool,
+        /// Follows the chapter before on the same page (run-on poems).
+        run_on: bool,
         reset_folio: bool,
         blocks: Vec<PrintBlock>,
     },
@@ -137,6 +145,11 @@ pub enum PrintBlock {
     },
     H {
         runs: Vec<PrintRun>,
+    },
+    /// Poetry: lines as written. `stanza` puts a blank line before it.
+    Verse {
+        lines: Vec<Vec<PrintRun>>,
+        stanza: bool,
     },
     Break {
         ornament: bool,
@@ -373,8 +386,23 @@ fn runs_of(inlines: &[Inline]) -> Vec<PrintRun> {
         .map(|inline| match inline {
             Inline::Text(run) => PrintRun::from_run(run),
             Inline::LineBreak => PrintRun::line_break(),
+            Inline::SourceLine => PrintRun::plain(" "),
         })
         .collect()
+}
+
+/// A paragraph's lines as written, for poetry: split at every line break,
+/// soft-wrapped source lines included.
+fn verse_lines(inlines: &[Inline]) -> Vec<Vec<PrintRun>> {
+    let mut lines = vec![Vec::new()];
+    for inline in inlines {
+        match inline {
+            Inline::Text(run) => lines.last_mut().unwrap().push(PrintRun::from_run(run)),
+            Inline::LineBreak | Inline::SourceLine => lines.push(Vec::new()),
+        }
+    }
+    lines.retain(|line| !line.is_empty());
+    lines
 }
 
 /// Split runs into words at spaces, keeping each piece's style. A word can
@@ -552,13 +580,37 @@ fn convert_blocks(
     first: Opener,
     after_break: &dyn Fn(PrintOverrides) -> Opener,
     break_ornament: bool,
+    verse: bool,
 ) -> Vec<PrintBlock> {
     let mut out = Vec::with_capacity(blocks.len());
     let mut pending = Some(first);
+    // Lines in the previous verse paragraph; 0 when it wasn't one.
+    let mut last_lines = 0;
     for block in blocks {
         let opener = pending.take().unwrap_or_default();
+        if let (
+            true,
+            Block::Paragraph {
+                inlines,
+                gap_before,
+                ..
+            },
+        ) = (verse, block)
+        {
+            let lines = verse_lines(inlines);
+            // A blank line before it, or several lines in it or the one
+            // before (one paragraph per stanza), starts a stanza. Lines typed
+            // one paragraph each with no blank between stay together.
+            let stanza = last_lines > 0 && (*gap_before || last_lines > 1 || lines.len() > 1);
+            last_lines = lines.len();
+            out.push(PrintBlock::Verse { lines, stanza });
+            continue;
+        }
+        last_lines = 0;
         match block {
-            Block::Paragraph { inlines, indent } => {
+            Block::Paragraph {
+                inlines, indent, ..
+            } => {
                 out.push(paragraph(inlines, *indent, opener));
             }
             Block::Heading { inlines, .. } => out.push(PrintBlock::H {
@@ -572,14 +624,20 @@ fn convert_blocks(
                 pending = Some(after_break(*overrides));
             }
             Block::Blockquote { blocks } => out.push(PrintBlock::Quote {
-                blocks: convert_blocks(blocks, Opener::default(), after_break, break_ornament),
+                blocks: convert_blocks(
+                    blocks,
+                    Opener::default(),
+                    after_break,
+                    break_ornament,
+                    verse,
+                ),
             }),
             Block::List { ordered, items } => out.push(PrintBlock::List {
                 ordered: *ordered,
                 items: items
                     .iter()
                     .map(|item| {
-                        convert_blocks(item, Opener::default(), after_break, break_ornament)
+                        convert_blocks(item, Opener::default(), after_break, break_ornament, verse)
                     })
                     .collect(),
             }),
@@ -591,7 +649,7 @@ fn convert_blocks(
 /// Matter blocks: no openers, and optionally no indents and centred lines.
 fn matter_blocks(blocks: &[Block], centered: bool) -> Vec<PrintBlock> {
     let plain = |_: PrintOverrides| Opener::default();
-    let mut out = convert_blocks(blocks, Opener::default(), &plain, true);
+    let mut out = convert_blocks(blocks, Opener::default(), &plain, true, false);
     if centered {
         for block in &mut out {
             if let PrintBlock::P { indent, align, .. } = block {
@@ -921,6 +979,7 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
     };
     let mut first_body = true;
     let mut after_part = false;
+    let mut after_chapter = false;
     for section in &inputs.book.sections {
         match section {
             Section::Part { title, .. } => {
@@ -929,6 +988,7 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
                     reset_folio: std::mem::take(&mut first_body),
                 });
                 after_part = true;
+                after_chapter = false;
             }
             Section::Chapter(ch) => {
                 let opener = Opener {
@@ -951,10 +1011,12 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
                             .overrides
                             .start_on_recto
                             .unwrap_or(preset.chapters_start_recto),
+                    run_on: preset.run_on_chapters && after_chapter,
                     reset_folio: std::mem::take(&mut first_body),
-                    blocks: convert_blocks(&ch.blocks, opener, &after_break, true),
+                    blocks: convert_blocks(&ch.blocks, opener, &after_break, true, preset.verse),
                 });
                 after_part = false;
+                after_chapter = true;
             }
         }
     }
@@ -994,6 +1056,9 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
             small_caps_running_heads: preset.small_caps_running_heads,
             blank_last_page,
             page_marks: false,
+            verse: preset.verse,
+            compact_margins: preset.compact_margins,
+            large_print: preset.large_print,
         },
         sections,
     }
@@ -1020,6 +1085,10 @@ pub fn body_text(doc: &PrintDoc) -> String {
                     }
                 }
                 PrintBlock::H { runs } => out.push(runs_text(runs)),
+                PrintBlock::Verse { lines, .. } => {
+                    let lines: Vec<String> = lines.iter().map(|l| runs_text(l)).collect();
+                    out.push(lines.join("\n"));
+                }
                 PrintBlock::Break { .. } => {}
                 PrintBlock::Quote { blocks } => blocks_text(blocks, out),
                 PrintBlock::List { items, .. } => {

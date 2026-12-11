@@ -105,6 +105,10 @@ const COMFORT_IN: f32 = 0.25;
 const DEFAULT_TOP_IN: f32 = 0.75;
 const DEFAULT_BOTTOM_IN: f32 = 0.75;
 const DEFAULT_OUTSIDE_IN: f32 = 0.625;
+/// Compact designs (small trims): nearer the minimums, still clear of them.
+const COMPACT_TOP_IN: f32 = 0.6;
+const COMPACT_BOTTOM_IN: f32 = 0.6;
+const COMPACT_OUTSIDE_IN: f32 = 0.5;
 
 impl Platform {
     pub fn parse(toml_text: &str) -> Result<Self, String> {
@@ -169,6 +173,17 @@ impl Platform {
             bottom: DEFAULT_BOTTOM_IN.max(self.bottom_min_in),
             inside: self.min_gutter_in(pages) + self.default_comfort_in,
             outside: DEFAULT_OUTSIDE_IN.max(self.min_outside_in(bleed)),
+        }
+    }
+
+    /// The default margins for a compact design: closer to the minimums
+    /// (half the usual gutter comfort), and never below them.
+    pub fn compact_margins(&self, pages: usize, bleed: bool) -> MarginsIn {
+        MarginsIn {
+            top: COMPACT_TOP_IN.max(self.top_min_in),
+            bottom: COMPACT_BOTTOM_IN.max(self.bottom_min_in),
+            inside: self.min_gutter_in(pages) + self.default_comfort_in / 2.0,
+            outside: COMPACT_OUTSIDE_IN.max(self.min_outside_in(bleed)),
         }
     }
 

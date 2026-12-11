@@ -19,7 +19,11 @@ fn italic(t: &str) -> Inline {
 }
 
 fn para(inlines: Vec<Inline>, indent: Indent) -> Block {
-    Block::Paragraph { inlines, indent }
+    Block::Paragraph {
+        inlines,
+        indent,
+        gap_before: false,
+    }
 }
 
 fn plain_break() -> Block {
@@ -70,7 +74,7 @@ fn marks_nest_and_adjacent_same_style_runs_merge() {
         .iter()
         .map(|i| match i {
             Inline::Text(r) => r,
-            Inline::LineBreak => panic!("no breaks here"),
+            Inline::LineBreak | Inline::SourceLine => panic!("no breaks here"),
         })
         .collect();
     assert_eq!(runs.len(), 6);
@@ -110,9 +114,38 @@ fn line_breaks_are_kept_inside_and_trimmed_at_the_edges() {
 }
 
 #[test]
-fn empty_paragraphs_are_dropped() {
+fn empty_paragraphs_are_dropped_but_leave_a_gap() {
     let blocks = blocks_from_html("<p></p><p> </p><p><br></p><p/><p>Text</p><p>&nbsp;</p>");
-    assert_eq!(blocks, vec![para(vec![text("Text")], Indent::None)]);
+    assert_eq!(
+        blocks,
+        vec![Block::Paragraph {
+            inlines: vec![text("Text")],
+            indent: Indent::None,
+            gap_before: true,
+        }]
+    );
+    // Only an empty paragraph counts: other blocks in between clear it.
+    let blocks = blocks_from_html("<p>A</p><p></p><h3>H</h3><p>B</p><p>C</p>");
+    assert!(blocks.iter().all(|b| !matches!(
+        b,
+        Block::Paragraph {
+            gap_before: true,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn soft_wrapped_source_lines_are_their_own_inline() {
+    let blocks = blocks_from_html("<p>The heron\u{2028}stands \u{201C}still\u{201D}</p>");
+    let Block::Paragraph { inlines, .. } = &blocks[0] else {
+        panic!()
+    };
+    assert_eq!(inlines[1], Inline::SourceLine);
+    assert_eq!(
+        plain_text(inlines),
+        "The heron stands \u{201C}still\u{201D}"
+    );
 }
 
 #[test]

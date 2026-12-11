@@ -142,6 +142,9 @@ fn chapters_ending_with_a_line_or_two_alone_are_flagged() {
         end(4, 2.0, "Two"),
         marker("head", 5, 216.0, &[chapter("Three")]),
         end(6, 3.0, "Three"),
+        // An end marker that spilled to the very top holds no line.
+        marker("head", 7, 216.0, &[chapter("Spill")]),
+        marker("end", 8, 54.0, &[chapter("Spill")]),
         // Ending on the opener page itself is fine, however short.
         marker("head", 7, 216.0, &[chapter("Four")]),
         end(7, 1.0, "Four"),

@@ -956,3 +956,257 @@ fn the_cover_spec_export_writes_both_files_and_flags_open_errors() {
     let md = std::fs::read_to_string(&report.markdown_path).unwrap();
     assert!(md.contains("1 preflight error"), "{md}");
 }
+
+// ----------------------------------------------------------------------------
+// Large print, compact and poetry designs
+// ----------------------------------------------------------------------------
+
+/// Four short poems (fictional), typed the ways poets type them: soft line
+/// breaks, one paragraph per line with an empty paragraph between stanzas,
+/// soft-wrapped Markdown lines (U+2028), and a line long enough to wrap.
+const POEMS: [(&str, &str); 4] = [
+    (
+        "Heron at Dusk",
+        "<p>The heron stands where the river bends,<br>one grey thought on a stalk,<br>and waits.</p><p>The water keeps its counsel.<br>The reeds lean in to listen.</p>",
+    ),
+    (
+        "Lantern Weather",
+        "<p>Rain on the slate roof,</p><p>rain on the lantern glass,</p><p></p><p>and under it all</p><p>the kettle's small insistence.</p>",
+    ),
+    (
+        "The Ferryman's Ledger",
+        "<p>Each crossing a line in the book,\u{2028}each coin a full stop,\u{2028}each fog a page left blank.</p>",
+    ),
+    (
+        "Long Field",
+        "<p>We walked the long field until the hedges ran out of names and the evening came down to meet us like an old dog that has waited all afternoon by the gate,<br>and then we turned for home.</p>",
+    ),
+];
+
+fn poetry_sample(preset_id: &str, adjust: impl FnOnce(&mut PresetSettings)) -> PrintInputs {
+    poetry_book(preset_id, 1, adjust)
+}
+
+/// `rounds` copies of the poems (the later ones numbered), so a sample can
+/// reach a platform's minimum page count.
+fn poetry_book(
+    preset_id: &str,
+    rounds: usize,
+    adjust: impl FnOnce(&mut PresetSettings),
+) -> PrintInputs {
+    let (conn, book_id) = setup();
+    let mut pos = 0;
+    for round in 0..rounds {
+        for (title, html) in POEMS.iter() {
+            let title = if round == 0 {
+                title.to_string()
+            } else {
+                format!("{title} {}", round + 1)
+            };
+            let ch = add_chapter(&conn, book_id, &title, pos, false);
+            add_scene(&conn, ch, 0, html);
+            pos += 1;
+        }
+    }
+    add_matter(&conn, book_id, MatterKind::Title, 0, "");
+    add_matter(&conn, book_id, MatterKind::Contents, 1, "");
+    let id = edition(&conn, book_id, EditionKind::Paperback, |e| {
+        e.preset_id = Some(Uuid::parse_str(preset_id).unwrap());
+    });
+    let mut inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    adjust(&mut inputs.preset);
+    inputs
+}
+
+fn verse_blocks(doc: &print_layout::PrintDoc) -> Vec<(usize, bool)> {
+    doc.sections
+        .iter()
+        .flat_map(|s| match s {
+            PrintSection::Chapter { blocks, .. } => blocks.clone(),
+            _ => Vec::new(),
+        })
+        .filter_map(|b| match b {
+            PrintBlock::Verse { lines, stanza } => Some((lines.len(), stanza)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn poems_keep_their_lines_and_stanzas() {
+    let inputs = poetry_sample(crate::db::publish::LYRETAIL_PRESET_ID, |_| {});
+    let doc = print_layout::build_print_doc(&inputs, false);
+    assert_eq!(
+        verse_blocks(&doc),
+        [
+            // Soft line breaks: one paragraph per stanza.
+            (3, false),
+            (2, true),
+            // One paragraph per line; the empty paragraph starts stanza two.
+            (1, false),
+            (1, false),
+            (1, true),
+            (1, false),
+            // Soft-wrapped Markdown lines stay lines.
+            (3, false),
+            (2, false),
+        ]
+    );
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let issues = preflight_for(&layout, &inputs).unwrap();
+    // Four poems are far too few pages for KDP; that's the only error.
+    assert!(
+        issues
+            .iter()
+            .all(|i| i.severity == preflight::Severity::Warning || i.code == "page-count"),
+        "{issues:?}"
+    );
+    let texts: Vec<String> = (0..layout.page_count)
+        .map(|p| page_text(&layout.document, p))
+        .collect();
+    // One poem per page, and the contents list them by title.
+    let heron = texts
+        .iter()
+        .position(|t| squash(t).contains("HeronatDusk") && !t.contains("Contents"))
+        .unwrap();
+    assert!(squash(&texts[heron]).contains("onegreythought"));
+    assert!(texts
+        .iter()
+        .any(|t| t.contains("Contents") && squash(t).contains("LongField")));
+    let pages_each = layout.page_count;
+
+    // Prose presets still join the soft-wrapped lines into one paragraph.
+    let prose = poetry_sample(crate::db::publish::STARGAZER_PRESET_ID, |_| {});
+    let prose_doc = print_layout::build_print_doc(&prose, false);
+    assert!(verse_blocks(&prose_doc).is_empty());
+    assert!(print_layout::body_text(&prose_doc).contains("book, each coin"));
+
+    // Run on: the poems share pages.
+    let run_on = poetry_sample(crate::db::publish::LYRETAIL_PRESET_ID, |p| {
+        p.run_on_chapters = true
+    });
+    let doc = print_layout::build_print_doc(&run_on, false);
+    let flags: Vec<bool> = doc
+        .sections
+        .iter()
+        .filter_map(|s| match s {
+            PrintSection::Chapter { run_on, .. } => Some(*run_on),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(flags, [false, true, true, true]);
+    let layout = lay_out_inputs(&run_on).unwrap();
+    assert!(
+        layout.page_count < pages_each,
+        "{} pages",
+        layout.page_count
+    );
+}
+
+#[test]
+fn large_print_checks_its_type_size_and_compact_uses_tighter_margins() {
+    use crate::db::publish::{MINNOW_PRESET_ID, SUNFISH_PRESET_ID};
+    let large = sample(EditionKind::Paperback, |e| {
+        e.preset_id = Some(Uuid::parse_str(SUNFISH_PRESET_ID).unwrap());
+    });
+    assert!(!codes(&large).contains(&"large-print-size"));
+    let small = sample(EditionKind::Paperback, |e| {
+        e.preset_id = Some(Uuid::parse_str(SUNFISH_PRESET_ID).unwrap());
+        e.settings
+            .preset_overrides
+            .insert("body_size_pt".into(), serde_json::json!(14.0));
+    });
+    let layout = lay_out_inputs(&small).unwrap();
+    let issues = preflight_for(&layout, &small).unwrap();
+    let warn = issues
+        .iter()
+        .find(|i| i.code == "large-print-size")
+        .unwrap_or_else(|| panic!("{issues:?}"));
+    assert!(warn.message.contains("14pt") && warn.message.contains("16pt"));
+    assert!(!issues.iter().any(|i| i.code == "small-body"));
+
+    let compact = sample(EditionKind::Paperback, |e| {
+        e.preset_id = Some(Uuid::parse_str(MINNOW_PRESET_ID).unwrap());
+        e.trim_size = Some("5x8".into());
+    });
+    let layout = lay_out_inputs(&compact).unwrap();
+    let platform =
+        crate::commands::publish::platform::platform_for(EditionKind::Paperback).unwrap();
+    let m = layout.doc.settings.margins_in;
+    let roomy = platform.default_margins(layout.page_count, false);
+    assert!(m.top < roomy.top && m.outside < roomy.outside && m.inside <= roomy.inside);
+    assert!(platform
+        .margin_warnings(&m, layout.page_count, false)
+        .is_empty());
+    let issues = preflight_for(&layout, &compact).unwrap();
+    assert_eq!(preflight::error_count(&issues), 0, "{issues:?}");
+}
+
+#[test]
+#[ignore = "writes sample PDFs and EPUBs; set ARNORA_SAMPLE_DIR"]
+fn write_design_samples() {
+    use crate::db::publish::{LYRETAIL_PRESET_ID, MINNOW_PRESET_ID, SUNFISH_PRESET_ID};
+    let dir = std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR");
+    let dir = std::path::Path::new(&dir);
+    std::fs::create_dir_all(dir).unwrap();
+    let mut runs: Vec<(String, PrintInputs)> = vec![
+        (
+            "sunfish-large-print-6x9".into(),
+            sample(EditionKind::Paperback, |e| {
+                e.preset_id = Some(Uuid::parse_str(SUNFISH_PRESET_ID).unwrap());
+            }),
+        ),
+        (
+            "minnow-compact-5x8".into(),
+            sample(EditionKind::Paperback, |e| {
+                e.preset_id = Some(Uuid::parse_str(MINNOW_PRESET_ID).unwrap());
+                e.trim_size = Some("5x8".into());
+            }),
+        ),
+        (
+            "lyretail-poetry-6x9".into(),
+            poetry_book(LYRETAIL_PRESET_ID, 6, |_| {}),
+        ),
+        (
+            "lyretail-poetry-run-on-6x9".into(),
+            poetry_book(LYRETAIL_PRESET_ID, 18, |p| p.run_on_chapters = true),
+        ),
+    ];
+    for (name, inputs) in runs.drain(..) {
+        let report = write_print_pdf(
+            &inputs,
+            dir.join(format!("{name}.pdf")).to_str().unwrap(),
+            now_datetime(),
+        )
+        .unwrap();
+        println!(
+            "{name}: {} pages, {:?}",
+            report.page_count, report.preflight
+        );
+        let layout = lay_out_inputs(&inputs).unwrap();
+        for page in render_pngs(&layout.document, &[], 1.5).unwrap() {
+            if page.page > 12 {
+                break;
+            }
+            let b64 = page.data_url.trim_start_matches("data:image/png;base64,");
+            let png = base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .unwrap();
+            std::fs::write(dir.join(format!("{name}-p{:02}.png", page.page)), png).unwrap();
+        }
+        // The same book as an EPUB.
+        let mut ebook = inputs.clone();
+        ebook.edition.kind = EditionKind::Epub;
+        let pkg = crate::commands::publish::epub::build_package(
+            &ebook,
+            crate::commands::publish::epub::Extras::default(),
+            "2026-12-11T12:00:00Z",
+        )
+        .unwrap();
+        crate::commands::publish::epub::write_epub(
+            &pkg,
+            dir.join(format!("{name}.epub")).to_str().unwrap(),
+        )
+        .unwrap();
+    }
+}

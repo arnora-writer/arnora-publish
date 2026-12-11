@@ -396,6 +396,30 @@ describe("Workspace", { timeout: 20000 }, () => {
     expect(screen.getByText(/1 setting differs/)).toBeTruthy();
   });
 
+  it("sets the kind of book: poetry, run-on poems, large print and compact margins", async () => {
+    await mount();
+    await openSection(/^Design/);
+    expect(screen.queryByLabelText(/Run poems on/)).toBeNull();
+    await fireEvent.click(screen.getByLabelText(/Poetry: keep every line as written/));
+    await fireEvent.click(screen.getByLabelText(/Run poems on/));
+    await fireEvent.click(screen.getByLabelText(/Large print/));
+    await fireEvent.click(screen.getByLabelText(/Compact margins/));
+    await waitFor(
+      () =>
+        expect(lastOf(called("update_edition"))?.[1].edition).toMatchObject({
+          settings: {
+            preset_overrides: {
+              verse: true,
+              run_on_chapters: true,
+              large_print: true,
+              compact_margins: true,
+            },
+          },
+        }),
+      { timeout: 2000 }
+    );
+  });
+
   it("edits page settings", async () => {
     await mount();
     await openSection(/^Page/);

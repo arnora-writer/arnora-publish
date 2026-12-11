@@ -543,6 +543,17 @@ fn blocks_html(blocks: &[PrintBlock], ctx: &Ctx, out: &mut String) {
             PrintBlock::H { runs } => {
                 out.push_str(&format!("<h2>{}</h2>\n", runs_html(runs)));
             }
+            PrintBlock::Verse { lines, stanza } => {
+                let class = if *stanza { "verse stanza" } else { "verse" };
+                let inner: Vec<String> = lines
+                    .iter()
+                    .map(|line| format!("<span class=\"line\">{}</span>", runs_html(line)))
+                    .collect();
+                out.push_str(&format!(
+                    "<p class=\"{class}\">{}</p>\n",
+                    inner.join("<br/>")
+                ));
+            }
             PrintBlock::Break { ornament, .. } => {
                 if *ornament {
                     out.push_str(&ctx.scene_break());
@@ -661,6 +672,9 @@ p.opener + * {{\n  clear: left;\n}}\n\
 .scene-break {{\n  text-indent: 0;\n  text-align: center;\n  margin: 1em 0;\n  page-break-inside: avoid;\n  break-inside: avoid;\n}}\n\
 .scene-break img {{\n  height: 1.2em;\n  width: auto;\n}}\n\
 hr.scene-space {{\n  border: 0;\n  height: 1.2em;\n  margin: 0;\n}}\n\
+p.verse {{\n  text-indent: 0;\n  text-align: left;\n  -webkit-hyphens: none;\n  hyphens: none;\n}}\n\
+p.stanza {{\n  margin-top: 1.2em;\n}}\n\
+p.verse .line {{\n  display: inline-block;\n  padding-left: 2em;\n  text-indent: -2em;\n}}\n\
 blockquote {{\n  margin: 1em 1.5em;\n}}\n\
 blockquote p {{\n  text-indent: 0;\n}}\n\
 ul, ol {{\n  margin: 1em 0 1em 1.5em;\n  padding: 0;\n}}\n\

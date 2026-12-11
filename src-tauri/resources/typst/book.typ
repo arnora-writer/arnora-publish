@@ -136,6 +136,15 @@
       center,
       text(font: s.heading_font, weight: "semibold", { pre; mk((k: "head")); runs(b.runs) }),
     ))
+  } else if b.t == "verse" {
+    // Poetry: each line its own paragraph, wrapped lines hanging; a stanza
+    // opens with one blank line, so the text stays on the line grid.
+    set par(justify: false, first-line-indent: 0pt, hanging-indent: 2em)
+    block(above: if b.stanza { gap + line-pitch } else { gap }, below: gap, width: 100%, {
+      for (j, l) in b.lines.enumerate() {
+        if j == 0 { par({ pre; if lead { mk((k: "text")) }; runs(l) }) } else { par(runs(l)) }
+      }
+    })
   } else if b.t == "break" {
     let marker = { pre; mk((k: "break", ornament: b.ornament, scene: b.at("scene", default: none))) }
     if b.ornament { glyph-line(s.scene_break_glyph, marker: marker) } else {
@@ -249,23 +258,27 @@
   } else if s.chapter_number_style == "ornament" {
     text(font: s.heading_font, size: 1.4em, s.scene_break_glyph)
   }
-  let title = if c.show_title { text(font: s.heading_font, size: 1.9em, weight: "semibold", runs(c.title_runs)) }
+  let title-size = if s.at("verse", default: false) { 1.4em } else { 1.9em }
+  let title = if c.show_title { text(font: s.heading_font, size: title-size, weight: "semibold", runs(c.title_runs)) }
   let al = if s.heading_align == "left" { left } else { center }
   set par(justify: false, leading: 0.4em)
   mk((k: "head", chapter: c.title))
-  block(width: 100%, below: 2 * line-pitch, align(al, {
+  // A run-on poem's title moves with its first lines; an opener's never needs to.
+  block(width: 100%, below: 2 * line-pitch, sticky: c.at("run_on", default: false), align(al, {
     if number != none { block(below: 0.9em, number) }
     if title != none { block(title) }
   }))
 }
 
 #let chapter(c) = {
-  start-page(if c.recto { "recto" } else { "next" })
+  // Run-on chapters (poems) follow the one before after two blank lines.
+  let run-on = c.at("run_on", default: false)
+  if run-on { v(2 * line-pitch, weak: true) } else { start-page(if c.recto { "recto" } else { "next" }) }
   mark-start((kind: "chapter", title: c.title, heads: true, folio: true, folios: "1"))
   if c.at("reset_folio", default: false) { counter(page).update(1) }
   chapter-count.step()
   [#metadata(c.title) <toc>]
-  v(inch(s.chapter_sink_in))
+  if not run-on { v(inch(s.chapter_sink_in)) }
   chapter-heading(c)
   blocks(c.blocks, lead: true, marks: s.at("page_marks", default: false))
   mk((k: "end", chapter: c.title))
