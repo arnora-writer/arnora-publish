@@ -458,7 +458,21 @@ pub struct PresetSettings {
     pub running_heads: RunningHeads,
     pub small_caps_running_heads: bool,
     pub chapters_start_recto: bool,
+    /// A large print design: preflight warns when the body type is below
+    /// [`LARGE_PRINT_MIN_PT`].
+    pub large_print: bool,
+    /// Default margins closer to the platform minimums, for small trims.
+    pub compact_margins: bool,
+    /// Poetry: every line set as written (line breaks and stanzas kept, no
+    /// justification or first-line indents), wrapped lines hang.
+    pub verse: bool,
+    /// Chapters (poems) follow on from the one before instead of starting a
+    /// new page.
+    pub run_on_chapters: bool,
 }
+
+/// The smallest body size preflight accepts in a large print design.
+pub const LARGE_PRINT_MIN_PT: f32 = 16.0;
 
 impl Default for PresetSettings {
     fn default() -> Self {
@@ -478,6 +492,10 @@ impl Default for PresetSettings {
             running_heads: RunningHeads::AuthorTitle,
             small_caps_running_heads: false,
             chapters_start_recto: false,
+            large_print: false,
+            compact_margins: false,
+            verse: false,
+            run_on_chapters: false,
         }
     }
 }

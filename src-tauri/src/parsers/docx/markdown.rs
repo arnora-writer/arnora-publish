@@ -13,6 +13,7 @@
 //! kept), and YAML front matter (`title`, `author`). Images, footnotes and HTML
 //! comments are left out and counted.
 use super::read::{is_break_marker, Document, Dropped, Marks, ParaKind, Paragraph, Piece};
+use crate::commands::publish::ir::SOURCE_LINE;
 
 #[cfg(test)]
 #[path = "markdown_tests.rs"]
@@ -619,8 +620,9 @@ fn inline_pieces(text: &str, dropped: &mut Dropped) -> Vec<Piece> {
     pieces
 }
 
-/// Join a block's source lines: a soft wrap is a space; two trailing spaces
-/// or a trailing backslash is a line break (`\n`, a Break piece later).
+/// Join a block's source lines: a soft wrap is U+2028 (prose reads it as a
+/// space, poetry as a line end); two trailing spaces or a trailing backslash
+/// is a line break (`\n`, a Break piece later).
 fn join_lines(lines: &[String]) -> String {
     let mut out = String::new();
     for (n, line) in lines.iter().enumerate() {
@@ -634,7 +636,7 @@ fn join_lines(lines: &[String]) -> String {
         };
         out.push_str(text.trim_end());
         if !last {
-            out.push(if hard { '\n' } else { ' ' });
+            out.push(if hard { '\n' } else { SOURCE_LINE });
         }
     }
     out

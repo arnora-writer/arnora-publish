@@ -150,6 +150,14 @@ export interface PresetSettings {
   running_heads: RunningHeads;
   small_caps_running_heads: boolean;
   chapters_start_recto: boolean;
+  /** Preflight checks the body is at least 16pt. Missing in older presets. */
+  large_print?: boolean;
+  /** Default margins nearer the platform minimums. */
+  compact_margins?: boolean;
+  /** Poetry: lines and stanzas as written. */
+  verse?: boolean;
+  /** Chapters (poems) follow on instead of starting a page. */
+  run_on_chapters?: boolean;
 }
 
 export interface Preset {
@@ -388,12 +396,22 @@ export interface IrRun {
   small_caps: boolean;
 }
 
-export type IrInline = ({ type: "text" } & IrRun) | { type: "line_break" };
+export type IrInline =
+  | ({ type: "text" } & IrRun)
+  | { type: "line_break" }
+  /** A soft-wrapped source line: a space in prose, a line end in poetry. */
+  | { type: "source_line" };
 
 export type IrBlock =
-  | { type: "paragraph"; inlines: IrInline[]; indent: "first_line" | "none" }
+  | {
+      type: "paragraph";
+      inlines: IrInline[];
+      indent: "first_line" | "none";
+      /** A blank line came before it (a stanza break in poetry). */
+      gap_before?: boolean;
+    }
   | { type: "heading"; level: number; inlines: IrInline[] }
-  | { type: "scene_break" }
+  | { type: "scene_break"; scene?: string }
   | { type: "blockquote"; blocks: IrBlock[] }
   | { type: "list"; ordered: boolean; items: IrBlock[][] };
 

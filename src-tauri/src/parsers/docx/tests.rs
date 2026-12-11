@@ -454,7 +454,8 @@ fn recognises_every_kind_of_scene_break() {
     let parsed = parse(&docx(&body, &styles), None);
     let prose = prose_of(&parsed, "Ch");
     assert_eq!(prose.len(), 7, "{prose:?}");
-    assert_eq!(prose[6], "<p>7</p><p>still 7</p>");
+    // The empty paragraph is kept as a blank line (poetry's stanza break).
+    assert_eq!(prose[6], "<p>7</p><p></p><p>still 7</p>");
     assert_eq!(parsed.preview.single_blank_runs, 1);
 }
 

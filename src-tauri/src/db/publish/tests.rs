@@ -27,7 +27,17 @@ fn initialize_is_idempotent_and_seeds_three_builtins() {
     initialize(&conn).unwrap();
     let presets = get_presets(&conn).unwrap();
     let names: Vec<_> = presets.iter().map(|p| p.name.as_str()).collect();
-    assert_eq!(names, ["Bitterling", "Moonfish", "Stargazer"]);
+    assert_eq!(
+        names,
+        [
+            "Bitterling",
+            "Lyretail",
+            "Minnow",
+            "Moonfish",
+            "Stargazer",
+            "Sunfish"
+        ]
+    );
     assert!(presets.iter().all(|p| p.imprint.is_none()));
     assert!(presets.iter().all(|p| p.builtin));
 }
@@ -625,7 +635,13 @@ fn preset_settings_fill_missing_fields_from_defaults() {
 #[test]
 fn builtin_presets_differ_from_each_other() {
     let presets = builtin_presets();
-    assert_eq!(presets.len(), 3);
+    assert_eq!(presets.len(), 6);
+    let ids: std::collections::HashSet<_> = presets.iter().map(|p| p.0).collect();
+    assert_eq!(ids.len(), 6);
+    // Large print, compact and poetry each set their own switch.
+    assert!(presets[3].2.large_print && presets[3].2.body_size_pt >= LARGE_PRINT_MIN_PT);
+    assert!(presets[4].2.compact_margins);
+    assert!(presets[5].2.verse && !presets[5].2.justify && !presets[5].2.hyphenation);
     assert!(presets[0].2.drop_cap);
     assert_eq!(
         presets[1].2.chapter_number_style,

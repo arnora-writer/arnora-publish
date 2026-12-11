@@ -425,3 +425,13 @@ describe("cover settings", () => {
     expect(coverSettings({ settings: {} } as never).spine_text).toBe(true);
   });
 });
+
+describe("preset switches added later", () => {
+  it("treat a missing switch as off", () => {
+    const older = { body_font: "EB Garamond" } as never;
+    expect(effectiveSettings(older, { verse: true }).verse).toBe(true);
+    expect(effectiveSettings(older, {}).large_print).toBe(false);
+    expect(withOverride({}, older, "compact_margins", false)).toEqual({});
+    expect(withOverride({}, older, "run_on_chapters", true)).toEqual({ run_on_chapters: true });
+  });
+});

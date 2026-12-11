@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0] - unreleased
+
+### Features
+
+- Three new built-in designs: Sunfish (large print), Minnow (compact, for 5 × 8 and
+  other small trims) and Lyretail (poetry).
+- Poetry layout for any preset: every line as typed, stanzas from blank lines, hanging
+  indents for long lines, one poem per page or run on, in print and in the EPUB.
+- Large print and compact margins switches in Design. Preflight warns when a large
+  print book's body text is under 16pt.
+
+### Bug Fixes
+
+- A chapter that exactly fills its last page is no longer reported as ending with a
+  line alone on the next page.
+
 ## [0.2.0] - 2026-12-11
 
 ### Features

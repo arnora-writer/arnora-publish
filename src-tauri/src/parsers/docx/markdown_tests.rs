@@ -207,7 +207,7 @@ fn line_breaks_and_wrapped_lines() {
             Piece::Break,
             plain("last"),
             Piece::Break,
-            plain("after soft wrap"),
+            plain("after\u{2028}soft\u{2028}wrap"),
         ]
     );
 }

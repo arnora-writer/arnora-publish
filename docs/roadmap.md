@@ -150,6 +150,11 @@ can share the viewer.
   Markdown already carry.
 - Each new preset gets an invented name and a fixed id, plus sample PDFs and EPUBs.
 
+**Status:** built (2026-12-11). Sunfish (large print, Literata 16/22, ragged right),
+Minnow (compact, Spectral 10/13, `compact_margins`) and Lyretail (poetry, `verse`).
+Importers now keep Word's blank paragraphs as `<p></p>` and Markdown's soft line ends
+as U+2028, which prose ignores; existing books pick them up on Update manuscript.
+
 **Effort:** 3–4 days. **Depends on:** nothing.
 
 ## Phase 11: Nonfiction basics

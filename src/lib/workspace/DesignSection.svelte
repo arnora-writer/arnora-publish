@@ -109,6 +109,38 @@
   </div>
 
   <div class="pw-group">
+    <h4 class="pw-label">Kind of book</h4>
+    <Checkbox
+      label="Poetry: keep every line as written"
+      helper="Line breaks and blank lines between stanzas stay as you typed them, with no justification or indents, and long lines hang. For a book made from Word or Markdown before this update, run Update manuscript once to bring in its blank lines and line ends."
+      checked={settings.verse ?? false}
+      onChange={(v) => set("verse", v)}
+    />
+    {#if print && settings.verse}
+      <Checkbox
+        label="Run poems on"
+        helper="Each poem follows the one before instead of starting a new page."
+        checked={settings.run_on_chapters ?? false}
+        onChange={(v) => set("run_on_chapters", v)}
+      />
+    {/if}
+    {#if print}
+      <Checkbox
+        label="Large print"
+        helper="Preflight checks that the body text is at least 16pt."
+        checked={settings.large_print ?? false}
+        onChange={(v) => set("large_print", v)}
+      />
+      <Checkbox
+        label="Compact margins"
+        helper="Margins nearer the platform's minimums, for small trims such as 5 × 8. Custom margins on the Page section still win."
+        checked={settings.compact_margins ?? false}
+        onChange={(v) => set("compact_margins", v)}
+      />
+    {/if}
+  </div>
+
+  <div class="pw-group">
     <h4 class="pw-label">Type</h4>
     <div class="pw-pair">
       <Select

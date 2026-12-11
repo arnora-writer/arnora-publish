@@ -52,6 +52,16 @@ pub enum Inline {
     Text(Run),
     /// A soft line break inside a paragraph (`<br>`).
     LineBreak,
+    /// A line end in the source that prose joins up with a space and poetry
+    /// keeps as a line break: a soft-wrapped Markdown line, stored as U+2028.
+    SourceLine,
+}
+
+/// The character the importers store for a [`Inline::SourceLine`].
+pub const SOURCE_LINE: char = '\u{2028}';
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// Whether a paragraph's first line is indented. Book convention: the first
@@ -70,6 +80,10 @@ pub enum Block {
     Paragraph {
         inlines: Vec<Inline>,
         indent: Indent,
+        /// An empty paragraph (a blank line) came before this one. Prose
+        /// ignores it; poetry reads it as a stanza break.
+        #[serde(skip_serializing_if = "is_false")]
+        gap_before: bool,
     },
     Heading {
         level: u8,
@@ -168,6 +182,8 @@ struct Builder {
     runs: Vec<RawRun>,
     /// bold, italic, strikethrough, underline, small caps nesting depth
     marks: [u32; 5],
+    /// An empty paragraph since the last block.
+    gap: bool,
 }
 
 impl Builder {
@@ -177,6 +193,7 @@ impl Builder {
             kind: PendingKind::Paragraph,
             runs: Vec::new(),
             marks: [0; 5],
+            gap: false,
         }
     }
 
@@ -185,6 +202,7 @@ impl Builder {
     }
 
     fn push_block(&mut self, block: Block) {
+        self.gap = false;
         match self.frames.last_mut().expect("root frame is never popped") {
             Frame::Root(blocks) | Frame::Quote(blocks) | Frame::Item(blocks) => blocks.push(block),
             // Content directly inside <ul>/<ol> becomes its own item.
@@ -193,12 +211,13 @@ impl Builder {
     }
 
     /// Close the pending paragraph or heading, if it has any visible text.
-    fn flush(&mut self) {
+    /// Returns whether it made a block.
+    fn flush(&mut self) -> bool {
         let kind = std::mem::replace(&mut self.kind, PendingKind::Paragraph);
         let runs = std::mem::take(&mut self.runs);
         let inlines = typeset(runs);
         if inlines.is_empty() {
-            return;
+            return false;
         }
         let block = match kind {
             PendingKind::Heading(level) => Block::Heading { level, inlines },
@@ -211,9 +230,11 @@ impl Builder {
             PendingKind::Paragraph => Block::Paragraph {
                 inlines,
                 indent: Indent::FirstLine,
+                gap_before: self.gap,
             },
         };
         self.push_block(block);
+        true
     }
 
     /// Pop the top frame and attach it to its parent. Never pops the root.
@@ -295,9 +316,19 @@ fn typeset(runs: Vec<RawRun>) -> Vec<Inline> {
             .unwrap_or("");
         let text = transform_text_in_context(prev, text, next);
         prev = text.chars().last().or(prev);
-        for (j, piece) in text.split(LINE_BREAK_CONTROLS).enumerate() {
+        let mut ends = text
+            .match_indices(|c| LINE_BREAK_CONTROLS.contains(&c) || c == SOURCE_LINE)
+            .map(|(_, c)| c.starts_with(SOURCE_LINE));
+        for (j, piece) in text
+            .split(|c| LINE_BREAK_CONTROLS.contains(&c) || c == SOURCE_LINE)
+            .enumerate()
+        {
             if j > 0 {
-                inlines.push(Inline::LineBreak);
+                inlines.push(if ends.next() == Some(true) {
+                    Inline::SourceLine
+                } else {
+                    Inline::LineBreak
+                });
             }
             if piece.is_empty() {
                 continue;
@@ -347,6 +378,7 @@ pub fn plain_text(inlines: &[Inline]) -> String {
         .map(|inline| match inline {
             Inline::Text(run) => run.text.as_str(),
             Inline::LineBreak => "\n",
+            Inline::SourceLine => " ",
         })
         .collect()
 }
@@ -446,7 +478,15 @@ pub fn blocks_from_html(html: &str) -> Vec<Block> {
                 let marks = b.current_marks();
                 b.runs.push(RawRun { text: None, marks });
             }
-            ("p" | "div", _) => b.flush(),
+            ("p" | "div", false) => {
+                b.flush();
+            }
+            // An empty paragraph is a blank line: kept for poetry's stanzas.
+            ("p" | "div", true) => {
+                if !b.flush() {
+                    b.gap = true;
+                }
+            }
             ("h1" | "h2" | "h3" | "h4" | "h5" | "h6", _) => {
                 b.flush();
                 if !ending && !empty {

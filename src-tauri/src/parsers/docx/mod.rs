@@ -303,12 +303,22 @@ fn inline_html(pieces: &[Piece]) -> String {
     out
 }
 
+/// The empty paragraph a blank line between paragraphs leaves in a scene.
+static BLANK: Paragraph = Paragraph {
+    kind: ParaKind::Blank,
+    pieces: Vec::new(),
+};
+
 /// Render a scene's paragraphs, grouping list items into lists and quote
 /// paragraphs into one blockquote.
 fn scene_html(paragraphs: &[&Paragraph]) -> String {
     let mut out = String::new();
     let mut open: Option<&str> = None;
     for p in paragraphs {
+        // A blank line inside a list or quote doesn't split it.
+        if p.kind == ParaKind::Blank && open.is_some() {
+            continue;
+        }
         let wanted = match p.kind {
             ParaKind::ListItem { ordered: true } => Some("ol"),
             ParaKind::ListItem { ordered: false } => Some("ul"),
@@ -328,6 +338,7 @@ fn scene_html(paragraphs: &[&Paragraph]) -> String {
         match p.kind {
             ParaKind::ListItem { .. } => out.push_str(&format!("<li><p>{inner}</p></li>")),
             ParaKind::Heading(_) => out.push_str(&format!("<h3>{inner}</h3>")),
+            ParaKind::Blank => out.push_str("<p></p>"),
             _ => out.push_str(&format!("<p>{inner}</p>")),
         }
     }
@@ -450,6 +461,12 @@ fn build_outline<'a>(paragraphs: &'a [Paragraph], options: &DocxOptions) -> Outl
             if options.blank_line_break > 0 && blank_run >= options.blank_line_break {
                 if let Some(ch) = current.as_mut() {
                     ch.new_scene(None);
+                }
+            } else if let Some(ch) = current.as_mut() {
+                // Kept as one empty paragraph: prose ignores it, and poetry
+                // reads it as the space between stanzas.
+                if !ch.current_is_empty() {
+                    ch.push(&BLANK);
                 }
             }
         }

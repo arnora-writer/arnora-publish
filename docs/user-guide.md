@@ -60,8 +60,22 @@ The sections on the left:
 - **Matter**: the pages before and after the story (title page, copyright, dedication,
   contents, acknowledgements, about the author and more). Add, remove and reorder them.
   Type their text plainly: a blank line between paragraphs, `*italic*` and `**bold**`.
-- **Design**: the preset (Stargazer, Moonfish or Bitterling) and any changes to it:
-  fonts, chapter openings, drop caps, scene-break ornament.
+- **Design**: the preset and any changes to it: fonts, chapter openings, drop caps,
+  scene-break ornament. Stargazer, Moonfish and Bitterling are novels in three styles;
+  **Sunfish** is large print (16pt, ragged right, no hyphenation), **Minnow** is
+  compact for 5 × 8 and other small trims, and **Lyretail** is for poetry. Under
+  **Kind of book** you can turn the same switches on for any preset:
+  - **Poetry** sets every line as you typed it: no justification, no indents, and a
+    long line wraps with a hanging indent. A blank line, or a paragraph of several
+    lines, starts a new stanza. Lines typed one paragraph each with no blank line
+    between them stay in one stanza. Each poem is a chapter, so the contents page lists
+    poems by title. **Run poems on** lets each poem follow the one before instead of
+    starting a new page. In Markdown, plain line ends inside a paragraph count as line
+    ends in poetry (prose still joins them). For a book made from Word or Markdown
+    before this update, run Update manuscript once to bring in its blank lines and
+    line ends.
+  - **Large print** makes preflight warn when the body text is under 16pt.
+  - **Compact margins** starts from margins nearer the platform's minimums.
 - **Page**: trim size, paper, margins and text flow. The defaults already meet the
   platform's minimums; preflight tells you if a change goes below them.
 
