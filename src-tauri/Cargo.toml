@@ -1,6 +1,6 @@
 [package]
 name = "arnora_publish"
-version = "0.3.2"
+version = "0.3.3"
 description = "Turn a finished manuscript into upload-ready print PDFs and retail EPUBs"
 authors = ["Arnora Publish contributors"]
 license = "MIT"
