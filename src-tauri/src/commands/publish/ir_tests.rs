@@ -25,6 +25,7 @@ fn para(inlines: Vec<Inline>, indent: Indent) -> Block {
 fn plain_break() -> Block {
     Block::SceneBreak {
         overrides: PrintOverrides::default(),
+        scene: None,
     }
 }
 
@@ -265,8 +266,14 @@ fn tidy_scene_breaks_drops_edges_and_merges_runs() {
     let blocks = vec![
         plain_break(),
         para(vec![text("A")], Indent::None),
-        Block::SceneBreak { overrides: recto },
-        Block::SceneBreak { overrides: drop },
+        Block::SceneBreak {
+            overrides: recto,
+            scene: None,
+        },
+        Block::SceneBreak {
+            overrides: drop,
+            scene: None,
+        },
         para(vec![text("B")], Indent::None),
         plain_break(),
     ];
@@ -279,7 +286,8 @@ fn tidy_scene_breaks_drops_edges_and_merges_runs() {
                     ornament: Some(false),
                     drop_cap: Some(true),
                     start_on_recto: None
-                }
+                },
+                scene: None,
             },
             para(vec![text("B")], Indent::None),
         ]
@@ -383,7 +391,8 @@ fn build_book_walks_parts_chapters_and_scenes() {
             para(vec![text("Second.")], Indent::FirstLine),
             // The typed *** merges into the scene break instead of doubling it.
             Block::SceneBreak {
-                overrides: second_scene_flags
+                overrides: second_scene_flags,
+                scene: Some(s2.id),
             },
             para(vec![text("Third.")], Indent::None),
         ]

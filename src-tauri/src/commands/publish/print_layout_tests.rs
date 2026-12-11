@@ -498,7 +498,13 @@ fn chapters_and_parts_follow_the_preset() {
         *recto && *show_title && !reset_folio,
         "a chapter after a part is recto"
     );
-    assert_eq!(blocks[1], PrintBlock::Break { ornament: true });
+    assert_eq!(
+        blocks[1],
+        PrintBlock::Break {
+            ornament: true,
+            scene: None
+        }
+    );
     assert!(matches!(blocks[3], PrintBlock::Quote { .. }));
     assert!(matches!(blocks[4], PrintBlock::List { ordered: false, .. }));
     assert!(matches!(blocks[5], PrintBlock::H { .. }));

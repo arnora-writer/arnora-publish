@@ -673,12 +673,11 @@ pub fn epub_preflight(
     pkg: &epub::EpubPackage,
 ) -> Vec<preflight::Issue> {
     let mut issues = preflight::check_isbn(&inputs.edition, None);
-    issues.extend(pkg.warnings.iter().map(|w| preflight::Issue {
-        severity: preflight::Severity::Warning,
-        code: "epub",
-        message: w.clone(),
-        page: None,
-    }));
+    issues.extend(
+        pkg.warnings
+            .iter()
+            .map(|w| preflight::Issue::new(preflight::Severity::Warning, "epub", w.clone())),
+    );
     issues
 }
 

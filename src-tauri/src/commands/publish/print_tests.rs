@@ -443,7 +443,13 @@ fn print_flags_reach_the_layout() {
         .iter()
         .position(|b| matches!(b, PrintBlock::Break { .. }))
         .unwrap();
-    assert_eq!(blocks[brk], PrintBlock::Break { ornament: false });
+    assert!(matches!(
+        blocks[brk],
+        PrintBlock::Break {
+            ornament: false,
+            scene: Some(_)
+        }
+    ));
     assert!(matches!(
         &blocks[brk + 1],
         PrintBlock::P { drop: Some(_), .. }
@@ -854,6 +860,22 @@ fn a_glyph_the_font_lacks_is_an_error() {
     assert_eq!(missing.severity, preflight::Severity::Error);
     assert!(missing.message.contains("\u{273F}") && missing.message.contains("Literata"));
     assert!(missing.page.is_some());
+}
+
+#[test]
+fn scene_break_markers_name_the_scene_that_follows() {
+    // The page review offers that scene's ornament flag as the fix.
+    let inputs = sample(EditionKind::Paperback, |_| {});
+    let layout = lay_out_inputs(&inputs).unwrap();
+    let breaks: Vec<_> = preflight::markers(&layout)
+        .into_iter()
+        .filter(|m| m.kind() == "break")
+        .collect();
+    assert!(!breaks.is_empty());
+    assert!(
+        breaks.iter().any(|m| m.uuid("scene").is_some()),
+        "no break names its scene"
+    );
 }
 
 #[test]

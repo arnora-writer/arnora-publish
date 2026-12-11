@@ -47,12 +47,7 @@ pub struct CoverArt {
 }
 
 fn issue(severity: Severity, message: String) -> Issue {
-    Issue {
-        severity,
-        code: "cover",
-        message,
-        page: None,
-    }
+    Issue::new(severity, "cover", message)
 }
 
 fn file_name(path: &str) -> String {

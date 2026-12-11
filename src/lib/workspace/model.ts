@@ -11,6 +11,7 @@ import type {
   Edition,
   EditionKind,
   EpubReport,
+  IssueFix,
   MarginsIn,
   MatterItem,
   MatterKind,
@@ -18,6 +19,7 @@ import type {
   PreflightIssue,
   Preset,
   PresetSettings,
+  PrintFlags,
   PrintKind,
   Store,
 } from "./types";
@@ -692,4 +694,54 @@ export function issueSummary(issues: PreflightIssue[]): string {
 export function coverSummary(spec: CoverSpec): string {
   const n = (x: number) => String(Number(x.toFixed(3)));
   return `Full cover ${n(spec.fullWidthIn)} × ${n(spec.fullHeightIn)} in, spine ${n(spec.spineWidthIn)} in${spec.spineExact ? "" : " (estimate)"}`;
+}
+
+// ---- Page review ----
+
+export type MarkerFilter = "all" | "errors" | "off";
+
+/** The issues a page review marks on the pages, by page, for a filter. */
+export function pageMarkers(
+  issues: PreflightIssue[],
+  filter: MarkerFilter
+): Map<number, PreflightIssue[]> {
+  const byPage = new Map<number, PreflightIssue[]>();
+  if (filter === "off") return byPage;
+  for (const issue of issues) {
+    if (issue.page === null) continue;
+    if (filter === "errors" && issue.severity !== "error") continue;
+    byPage.set(issue.page, [...(byPage.get(issue.page) ?? []), issue]);
+  }
+  return byPage;
+}
+
+/** Pages with a marked problem, in order. */
+export function problemPages(markers: Map<number, PreflightIssue[]>): number[] {
+  return [...markers.keys()].sort((a, b) => a - b);
+}
+
+/**
+ * The next (`step` 1) or previous (`step` -1) problem page from `current`,
+ * wrapping round; `null` when there are none.
+ */
+export function stepProblem(pages: number[], current: number | null, step: 1 | -1): number | null {
+  if (!pages.length) return null;
+  if (current === null) return step === 1 ? pages[0] : pages[pages.length - 1];
+  if (step === 1) return pages.find((p) => p > current) ?? pages[0];
+  return [...pages].reverse().find((p) => p < current) ?? pages[pages.length - 1];
+}
+
+/** The button text for an issue's fix. */
+export function fixLabel(fix: IssueFix): string {
+  switch (fix.kind) {
+    case "ornament":
+      return "Use an ornament for this break";
+  }
+}
+
+/** The print flags with an issue's fix applied, from the scene's current flags. */
+export function applyFix(fix: IssueFix, current: PrintFlags[]): PrintFlags {
+  const existing = current.find((f) => f.target === "scene" && f.target_id === fix.sceneId);
+  const overrides = existing?.overrides ?? { start_on_recto: null, drop_cap: null, ornament: null };
+  return { target: "scene", target_id: fix.sceneId, overrides: { ...overrides, ornament: true } };
 }

@@ -79,6 +79,10 @@ pub enum Block {
     /// `overrides` belong to the scene that follows (none for in-prose breaks).
     SceneBreak {
         overrides: PrintOverrides,
+        /// The scene that follows, for a break between scenes, so a page
+        /// review can offer that scene's print flags.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        scene: Option<Uuid>,
     },
     Blockquote {
         blocks: Vec<Block>,
@@ -201,6 +205,7 @@ impl Builder {
             PendingKind::Paragraph if is_scene_break_marker(&plain_text(&inlines)) => {
                 Block::SceneBreak {
                     overrides: PrintOverrides::default(),
+                    scene: None,
                 }
             }
             PendingKind::Paragraph => Block::Paragraph {
@@ -452,6 +457,7 @@ pub fn blocks_from_html(html: &str) -> Vec<Block> {
                 b.flush();
                 b.push_block(Block::SceneBreak {
                     overrides: PrintOverrides::default(),
+                    scene: None,
                 });
             }
             ("blockquote", false) if !empty => {
@@ -500,11 +506,15 @@ pub fn blocks_from_html(html: &str) -> Vec<Block> {
 fn tidy_scene_breaks(blocks: Vec<Block>) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
     for block in blocks {
-        if let Block::SceneBreak { overrides } = block {
+        if let Block::SceneBreak { overrides, scene } = block {
             match out.last_mut() {
                 None => continue,
-                Some(Block::SceneBreak { overrides: kept }) => {
+                Some(Block::SceneBreak {
+                    overrides: kept,
+                    scene: kept_scene,
+                }) => {
                     *kept = kept.or(overrides);
+                    *kept_scene = kept_scene.or(scene);
                     continue;
                 }
                 Some(_) => {}
@@ -548,7 +558,10 @@ pub fn build_book(conn: &Connection, book_id: &Uuid) -> Result<Book, String> {
             if first_scene.is_none() {
                 first_scene = Some(overrides);
             } else {
-                blocks.push(Block::SceneBreak { overrides });
+                blocks.push(Block::SceneBreak {
+                    overrides,
+                    scene: Some(scene.id),
+                });
             }
             blocks.extend(scene_blocks);
         }

@@ -137,7 +137,7 @@
       text(font: s.heading_font, weight: "semibold", { pre; mk((k: "head")); runs(b.runs) }),
     ))
   } else if b.t == "break" {
-    let marker = { pre; mk((k: "break", ornament: b.ornament)) }
+    let marker = { pre; mk((k: "break", ornament: b.ornament, scene: b.at("scene", default: none))) }
     if b.ornament { glyph-line(s.scene_break_glyph, marker: marker) } else {
       block(sticky: true, height: body-size, above: gap, below: gap, width: 100%, marker)
     }

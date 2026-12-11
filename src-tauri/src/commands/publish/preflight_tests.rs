@@ -16,9 +16,10 @@ fn chapter(title: &str) -> (&'static str, Value) {
     ("chapter", Value::Str(Str::from(title)))
 }
 
-/// 0.75in top margin, 11pt type on 14pt lines.
+/// 0.75in top margin, 11pt type on 14pt lines, a 9in trim.
 const M: Metrics = Metrics {
     top_pt: 54.0,
+    height_pt: 648.0,
     pitch_pt: 14.0,
     body_pt: 11.0,
 };
@@ -98,15 +99,34 @@ fn a_heading_apart_from_its_first_line_is_flagged() {
 
 #[test]
 fn only_blank_breaks_at_a_page_top_are_flagged() {
+    let scene = Uuid::new_v4();
     let marks = [
-        marker("break", 20, 55.0, &[("ornament", Value::Bool(false))]),
+        marker(
+            "break",
+            20,
+            55.0,
+            &[
+                ("ornament", Value::Bool(false)),
+                ("scene", Value::Str(Str::from(scene.to_string()))),
+            ],
+        ),
+        // A typed break inside a scene names no scene, so offers no fix.
+        marker("break", 23, 54.0, &[("ornament", Value::Bool(false))]),
         marker("break", 21, 55.0, &[("ornament", Value::Bool(true))]),
         marker("break", 22, 300.0, &[("ornament", Value::Bool(false))]),
     ];
     let issues = check_markers(&marks, M);
-    assert_eq!(issues.len(), 1, "{issues:?}");
+    assert_eq!(issues.len(), 2, "{issues:?}");
     assert_eq!(issues[0].code, "break-at-page-edge");
     assert!(issues[0].message.contains("between pages 19 and 20"));
+    assert_eq!(issues[0].fix, Some(Fix::Ornament { scene_id: scene }));
+    let at = issues[0].at.unwrap();
+    assert!((at - 55.0 / 648.0).abs() < 1e-4, "{at}");
+    let json = serde_json::to_value(&issues[0]).unwrap();
+    assert_eq!(json["fix"]["kind"], "ornament");
+    assert_eq!(json["fix"]["sceneId"], scene.to_string());
+    assert_eq!(issues[1].page, Some(23));
+    assert_eq!(issues[1].fix, None);
 }
 
 #[test]

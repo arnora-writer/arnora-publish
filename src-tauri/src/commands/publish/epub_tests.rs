@@ -457,7 +457,14 @@ fn ornament_breaks_off_and_blank_glyphs_leave_space() {
     };
     assert_eq!(ctx.scene_break(), "<hr class=\"scene-space\"/>");
     let mut out = String::new();
-    blocks_html(&[PrintBlock::Break { ornament: false }], &ctx, &mut out);
+    blocks_html(
+        &[PrintBlock::Break {
+            ornament: false,
+            scene: None,
+        }],
+        &ctx,
+        &mut out,
+    );
     assert_eq!(out, "<hr class=\"scene-space\"/>\n");
 }
 

@@ -543,7 +543,7 @@ fn blocks_html(blocks: &[PrintBlock], ctx: &Ctx, out: &mut String) {
             PrintBlock::H { runs } => {
                 out.push_str(&format!("<h2>{}</h2>\n", runs_html(runs)));
             }
-            PrintBlock::Break { ornament } => {
+            PrintBlock::Break { ornament, .. } => {
                 if *ornament {
                     out.push_str(&ctx.scene_break());
                 } else {
