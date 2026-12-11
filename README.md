@@ -33,6 +33,13 @@
 
 ---
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png" />
+    <img src="docs/images/workspace-light.png" alt="An open book in Arnora Publish: the KDP paperback edition's Book setup on the left and a two-page spread of the print preview on the right." width="900" />
+  </picture>
+</p>
+
 Arnora Publish turns a finished manuscript into files ready to upload: print PDFs for
 KDP, IngramSpark, Lulu, Barnes & Noble Press and Draft2Digital, and retail EPUBs tuned
 for Kindle, Apple Books, Kobo and Google Play Books.
@@ -136,6 +143,16 @@ npm run verify:macos-signature   # after a macOS build: fail if the signature is
 ```
 
 Releases follow [docs/release-checklist.md](docs/release-checklist.md).
+
+## How it's built
+
+The badges at the top name the main building blocks:
+
+- **Tauri 2** makes it a small desktop app for macOS, Windows and Linux. It uses the
+  computer's own web view for the window, with the heavy work in Rust.
+- **Svelte 5** draws the screens: the library, the book workspace and the dialogs.
+- **Typst** is the typesetting engine that lays out the pages and writes the print
+  PDFs. It runs inside the app, so no other software is needed.
 
 ## Licence
 

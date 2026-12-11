@@ -35,6 +35,12 @@ Carried over so far:
 Kindling's artwork, its Press design system and its app icons are **not** used. The
 Arnora mark and app icons in `static/arnora/` and `src-tauri/icons/` are original.
 
+## Libraries
+
+The app is built on open-source libraries, among them Tauri, Svelte, Typst, rusqlite and
+the `image`, `zip` and `quick-xml` crates. Each keeps its own licence (MIT, Apache 2.0 or
+similar); the full list is in `package.json` and `src-tauri/Cargo.toml`.
+
 ## Fonts
 
 The book fonts in `src-tauri/resources/fonts/` (EB Garamond, Cormorant Garamond,
