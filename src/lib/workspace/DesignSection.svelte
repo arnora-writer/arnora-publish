@@ -1,6 +1,11 @@
 <script lang="ts">
   import { Button, Checkbox, Field, Notice, Select } from "$lib/ui";
-  import type { Edition, Preset, PresetSettings } from "./types";
+  import type { Edition, NoteStyle, Preset, PresetSettings } from "./types";
+
+  const NOTE_OPTIONS = [
+    { value: "footnotes", label: "Footnotes at the foot of the page" },
+    { value: "endnotes", label: "Notes after each chapter" },
+  ];
   import {
     BUNDLED_FONTS,
     CHAPTER_NUMBER_STYLES,
@@ -136,6 +141,13 @@
         helper="Margins nearer the platform's minimums, for small trims such as 5 × 8. Custom margins on the Page section still win."
         checked={settings.compact_margins ?? false}
         onChange={(v) => set("compact_margins", v)}
+      />
+      <Select
+        label={changed("notes") ? "Notes (changed)" : "Notes"}
+        value={settings.notes ?? "footnotes"}
+        options={NOTE_OPTIONS}
+        helper="Where footnotes and endnotes from the manuscript are printed. The ebook always links them to a list at the end of each chapter."
+        onChange={(v) => set("notes", v as NoteStyle)}
       />
     {/if}
   </div>

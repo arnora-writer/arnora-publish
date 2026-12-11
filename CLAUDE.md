@@ -17,7 +17,7 @@ which is the source to port code from; see `NOTICE.md`.
   the book is updated by re-importing it.
 - **No real brand names** for presets, and no real imprint names, pen names or book
   titles anywhere in code, tests or fixtures. Built-in presets are Stargazer, Moonfish,
-  Bitterling, Sunfish (large print), Minnow (compact) and Lyretail (poetry), ids fixed. Fixtures use fictional names (e.g. Mara Quill, The Lantern
+  Bitterling, Sunfish (large print), Minnow (compact), Lyretail (poetry) and Grayling (nonfiction), ids fixed. Fixtures use fictional names (e.g. Mara Quill, The Lantern
   Ledger, Northlight Books).
 - **MIT licence.** Keep Josh Smith's copyright line in `LICENSE`. List anything ported
   from Kindling or Arnora Writer in `NOTICE.md`.
@@ -51,6 +51,15 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
 - Page review: preflight `Issue`s carry `page`, `at` (0 to 1 down the trim) and an
   optional `fix` (today only `ornament`, from the scene id that `book.typ` puts on each
   `break` marker). `PrintPreviewPane` draws the markers; the fix writes print flags.
+- Pictures and notes: importers store PNG/JPEG pictures in the `assets` table
+  (`db::ImportedImage`: id from the bytes' SHA-256, transparent PNGs flattened onto
+  white with the `image` crate because PDF/A forbids transparency; `db::sync_assets`
+  on import and update). Scene HTML carries `<figure><img src="asset:ID">` and
+  `<arnora-note>` (paragraphs split by `<arnora-np/>`); the IR has `Block::Image` and
+  `Inline::Note`. `print_layout` numbers notes per chapter, and `PrintDoc.files` hands
+  the pictures to Typst. `PresetSettings.notes` picks footnotes or chapter endnotes in
+  print; the ebook always uses endnotes. Preflight reads placed images from the Typst
+  frames for ppi and colour.
 - Poetry (`PresetSettings.verse`): the IR keeps blank lines as `Paragraph.gap_before`
   and soft-wrapped Markdown lines as `Inline::SourceLine` (stored as U+2028); prose
   ignores both, and `print_layout` turns verse paragraphs into `PrintBlock::Verse`.

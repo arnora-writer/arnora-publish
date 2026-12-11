@@ -690,3 +690,151 @@ fn numbered_chapter_prefixes_are_left_to_the_template() {
         assert_eq!(chapter_title(heading), title, "{heading}");
     }
 }
+
+// ============================================================================
+// Images, captions and notes
+// ============================================================================
+
+/// A package with binary parts (images).
+fn package_bytes(parts: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let mut buf = std::io::Cursor::new(Vec::new());
+    {
+        let mut zip = zip::ZipWriter::new(&mut buf);
+        let opts = zip::write::SimpleFileOptions::default();
+        for (name, body) in parts {
+            zip.start_file(*name, opts).unwrap();
+            zip.write_all(body).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+    buf.into_inner()
+}
+
+const REL_IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+
+fn drawing(rel: &str, descr: &str, cx: u64) -> String {
+    format!(
+        r#"<w:r><w:drawing><wp:inline xmlns:wp="wp"><wp:extent cx="{cx}" cy="914400"/><wp:docPr id="1" name="Picture 1" descr="{descr}"/><a:graphic xmlns:a="a"><a:graphicData><pic:pic xmlns:pic="pic"><pic:blipFill><a:blip xmlns:r="r" r:embed="{rel}"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>"#
+    )
+}
+
+/// Notes with their runs as raw XML.
+fn notes_part(tag: &str, notes: &[(&str, &str)]) -> String {
+    let body: String = notes
+        .iter()
+        .map(|(id, runs)| {
+            format!(r#"<w:{tag} w:id="{id}"><w:p><w:r><w:{tag}Ref/></w:r>{runs}</w:p></w:{tag}>"#)
+        })
+        .collect();
+    format!(
+        r#"<w:{tag}s xmlns:w="{W}"><w:{tag} w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:{tag}>{body}</w:{tag}s>"#
+    )
+}
+
+fn nonfiction_docx() -> Vec<u8> {
+    let styles = format!(
+        r#"{}<w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/></w:style>"#,
+        heading_styles()
+    );
+    let body = [
+        p("Heading1", "The Harbour"),
+        r#"<w:p><w:r><w:t>Ships came in.</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:t xml:space="preserve"> Then more.</w:t></w:r><w:r><w:endnoteReference w:id="2"/></w:r><w:r><w:footnoteReference w:id="99"/></w:r></w:p>"#.to_string(),
+        format!("<w:p>{}</w:p>", drawing("rIdImg", "A map of the &quot;old&quot; harbour", 2_743_200)),
+        p("Caption", "Figure 1. The harbour in 1820."),
+        p("Heading2", "Trade"),
+        format!(r#"<w:p><w:r><w:t>Text with a picture</w:t></w:r>{}</w:p>"#, drawing("rIdImg", "", 0)),
+        p("Heading3", "Salt"),
+        format!("<w:p>{}{}{}</w:p>", drawing("rIdGif", "", 0), drawing("rIdWeb", "", 0), drawing("rIdNone", "", 0)),
+        p("Caption", "A caption with no picture before it"),
+    ]
+    .concat();
+    let rels = format!(
+        r#"<Relationships><Relationship Id="rIdImg" Type="{REL_IMAGE}" Target="media/image1.png"/><Relationship Id="rIdGif" Type="{REL_IMAGE}" Target="/word/media/image2.gif"/><Relationship Id="rIdWeb" Type="{REL_IMAGE}" Target="https://example.com/x.png" TargetMode="External"/></Relationships>"#
+    );
+    package_bytes(&[
+        ("word/document.xml", document(&body).into_bytes()),
+        ("word/styles.xml", format!(r#"<w:styles xmlns:w="{W}">{styles}</w:styles>"#).into_bytes()),
+        ("word/_rels/document.xml.rels", rels.into_bytes()),
+        ("word/media/image1.png", crate::test_images::png(40, 20, (10, 10, 10))),
+        ("word/media/image2.gif", b"GIF89a....".to_vec()),
+        ("word/footnotes.xml", notes_part("footnote", &[("1", r#"<w:r><w:t xml:space="preserve"> Port </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>records</w:t></w:r>"#)]).into_bytes()),
+        ("word/endnotes.xml", notes_part("endnote", &[("2", r#"<w:r><w:t xml:space="preserve"> See the ledger.</w:t></w:r>"#)]).into_bytes()),
+    ])
+}
+
+#[test]
+fn images_captions_and_notes_come_through() {
+    let options = DocxOptions {
+        heading_roles: [
+            (1, HeadingRole::Chapter),
+            (2, HeadingRole::Text),
+            (3, HeadingRole::Text),
+        ]
+        .into(),
+        ..DocxOptions::default()
+    };
+    let parsed = parse(&nonfiction_docx(), Some(&options));
+    assert_eq!(parsed.images.len(), 1, "the image is stored once");
+    let image = &parsed.images[0];
+    assert_eq!(image.media_type, "image/png");
+    assert_eq!(image.name, "image1.png");
+    let html = prose_of(&parsed, "The Harbour").join("");
+    let id = image.id;
+    assert!(
+        html.contains("<p>Ships came in.<arnora-note>Port <em>records</em></arnora-note> Then more.<arnora-note>See the ledger.</arnora-note></p>"),
+        "{html}"
+    );
+    assert!(
+        html.contains(&format!(
+            "<figure><img src=\"asset:{id}\" alt=\"A map of the &quot;old&quot; harbour\" data-width-in=\"3.00\"/><figcaption>Figure 1. The harbour in 1820.</figcaption></figure>"
+        )),
+        "{html}"
+    );
+    // Subheadings keep their levels; text beside a picture stays a paragraph.
+    assert!(
+        html.contains("<h3>Trade</h3><p>Text with a picture</p><figure>"),
+        "{html}"
+    );
+    assert!(html.contains("<h4>Salt</h4>"), "{html}");
+    assert!(
+        html.contains("<p>A caption with no picture before it</p>"),
+        "{html}"
+    );
+    let d = parsed.preview.dropped;
+    // An unknown note, a GIF, a linked web image and a missing relationship.
+    assert_eq!((d.notes, d.images), (1, 3));
+    assert_eq!(
+        (parsed.preview.image_count, parsed.preview.note_count),
+        (1, 2)
+    );
+}
+
+#[test]
+fn an_image_only_paragraph_in_the_old_picture_format_is_read() {
+    let body = format!(
+        r#"{}<w:p><w:r><w:pict><v:shape><v:imagedata xmlns:r="r" r:id="rIdImg"/></v:shape></w:pict></w:r></w:p><w:p><w:r><mc:AlternateContent><mc:Choice>{}</mc:Choice><mc:Fallback><w:pict/></mc:Fallback></mc:AlternateContent></w:r></w:p>"#,
+        p("Heading1", "Ch"),
+        drawing("rIdImg", "", 0)
+            .trim_start_matches("<w:r>")
+            .trim_end_matches("</w:r>")
+    );
+    let rels = format!(
+        r#"<Relationships><Relationship Id="rIdImg" Type="{REL_IMAGE}" Target="../word/media/a.png"/></Relationships>"#
+    );
+    let bytes = package_bytes(&[
+        ("word/document.xml", document(&body).into_bytes()),
+        (
+            "word/styles.xml",
+            format!(r#"<w:styles xmlns:w="{W}">{}</w:styles>"#, heading_styles()).into_bytes(),
+        ),
+        ("word/_rels/document.xml.rels", rels.into_bytes()),
+        (
+            "word/media/a.png",
+            crate::test_images::png(8, 8, (200, 200, 200)),
+        ),
+    ]);
+    let parsed = parse(&bytes, None);
+    let html = prose_of(&parsed, "Ch").join("");
+    assert_eq!(html.matches("<figure>").count(), 2, "{html}");
+    assert_eq!(parsed.preview.dropped.images, 0);
+}

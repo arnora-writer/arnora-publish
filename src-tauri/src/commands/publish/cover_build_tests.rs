@@ -42,6 +42,7 @@ fn inputs(cover: CoverSettings) -> PrintInputs {
         trim_in: (6.0, 9.0),
         year: 2026,
         page_source: None,
+        images: Default::default(),
     }
 }
 

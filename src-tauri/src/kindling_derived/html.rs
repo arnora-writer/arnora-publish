@@ -140,6 +140,36 @@ fn decode(entity: &str) -> String {
 }
 
 pub(crate) fn html_events(html: &str) -> Vec<HtmlEvent> {
+    html_events_with_attrs(html)
+        .into_iter()
+        .map(|(event, _)| event)
+        .collect()
+}
+
+/// A tag's attributes as (lowercase name, decoded value) pairs.
+pub(crate) type Attrs = Vec<(String, String)>;
+
+fn attrs_of(e: &quick_xml::events::BytesStart) -> Attrs {
+    e.attributes()
+        .flatten()
+        .map(|a| {
+            let value = a
+                .normalized_value_with(quick_xml::XmlVersion::Implicit1_0, 1, |name| {
+                    quick_xml::escape::resolve_predefined_entity(name).or_else(|| html_entity(name))
+                })
+                .map(|v| v.into_owned())
+                .unwrap_or_else(|_| String::from_utf8_lossy(&a.value).into_owned());
+            (
+                String::from_utf8_lossy(a.key.as_ref()).to_ascii_lowercase(),
+                value,
+            )
+        })
+        .collect()
+}
+
+/// [`html_events`] with each start or empty tag's attributes (Arnora
+/// Publish: images carry their asset and alt text this way).
+pub(crate) fn html_events_with_attrs(html: &str) -> Vec<(HtmlEvent, Attrs)> {
     // Protect text delimiters before quick-xml sees them. Keep complete tags and
     // entity tokens intact so marks and text events retain their original order.
     let mut safe = String::with_capacity(html.len());
@@ -188,30 +218,35 @@ pub(crate) fn html_events(html: &str) -> Vec<HtmlEvent> {
     loop {
         let offset = reader.buffer_position() as usize;
         match reader.read_event() {
-            Ok(Event::Start(e)) => events.push(HtmlEvent::Start(
-                String::from_utf8_lossy(e.name().as_ref()).to_ascii_lowercase(),
+            Ok(Event::Start(e)) => events.push((
+                HtmlEvent::Start(String::from_utf8_lossy(e.name().as_ref()).to_ascii_lowercase()),
+                attrs_of(&e),
             )),
-            Ok(Event::End(e)) => events.push(HtmlEvent::End(
-                String::from_utf8_lossy(e.name().as_ref()).to_ascii_lowercase(),
+            Ok(Event::End(e)) => events.push((
+                HtmlEvent::End(String::from_utf8_lossy(e.name().as_ref()).to_ascii_lowercase()),
+                Vec::new(),
             )),
-            Ok(Event::Empty(e)) => events.push(HtmlEvent::Empty(
-                String::from_utf8_lossy(e.name().as_ref()).to_ascii_lowercase(),
+            Ok(Event::Empty(e)) => events.push((
+                HtmlEvent::Empty(String::from_utf8_lossy(e.name().as_ref()).to_ascii_lowercase()),
+                attrs_of(&e),
             )),
-            Ok(Event::Text(e)) => {
-                events.push(HtmlEvent::Text(String::from_utf8_lossy(&e).into_owned()))
-            }
-            Ok(Event::CData(e)) => {
-                events.push(HtmlEvent::Text(String::from_utf8_lossy(&e).into_owned()))
-            }
-            Ok(Event::GeneralRef(e)) => events.push(HtmlEvent::Text(decode(&format!(
-                "&{};",
-                String::from_utf8_lossy(&e)
-            )))),
+            Ok(Event::Text(e)) => events.push((
+                HtmlEvent::Text(String::from_utf8_lossy(&e).into_owned()),
+                Vec::new(),
+            )),
+            Ok(Event::CData(e)) => events.push((
+                HtmlEvent::Text(String::from_utf8_lossy(&e).into_owned()),
+                Vec::new(),
+            )),
+            Ok(Event::GeneralRef(e)) => events.push((
+                HtmlEvent::Text(decode(&format!("&{};", String::from_utf8_lossy(&e)))),
+                Vec::new(),
+            )),
             Ok(Event::Eof) => break,
             Err(_) => {
                 // Never interpret an XML error as EOF. Preserve all remaining
                 // text, even if malformed markup must become literal prose.
-                events.push(HtmlEvent::Text(decode(&safe[offset..])));
+                events.push((HtmlEvent::Text(decode(&safe[offset..])), Vec::new()));
                 break;
             }
             _ => (),
@@ -221,16 +256,33 @@ pub(crate) fn html_events(html: &str) -> Vec<HtmlEvent> {
 }
 
 /// Words in a scene's HTML, counting block boundaries as spaces. From
-/// Kindling's `db/writing.rs`.
+/// Kindling's `db/writing.rs`. Arnora Publish: footnote text
+/// (`<arnora-note>`) isn't counted.
 pub fn count_words(html: &str) -> usize {
     let mut text = String::new();
+    let mut in_note = 0u32;
     for event in html_events(html) {
         match event {
+            HtmlEvent::Start(tag) if tag == "arnora-note" => in_note += 1,
+            HtmlEvent::End(tag) if tag == "arnora-note" => in_note = in_note.saturating_sub(1),
+            HtmlEvent::Text(_) if in_note > 0 => {}
             HtmlEvent::Text(value) => text.push_str(&value),
             HtmlEvent::Start(tag) | HtmlEvent::End(tag) | HtmlEvent::Empty(tag)
                 if matches!(
                     tag.as_str(),
-                    "p" | "div" | "br" | "hr" | "li" | "h1" | "h2" | "h3" | "blockquote"
+                    "p" | "div"
+                        | "br"
+                        | "hr"
+                        | "li"
+                        | "h1"
+                        | "h2"
+                        | "h3"
+                        | "h4"
+                        | "h5"
+                        | "h6"
+                        | "blockquote"
+                        | "figcaption"
+                        | "arnora-note"
                 ) =>
             {
                 text.push(' ');
@@ -244,6 +296,25 @@ pub fn count_words(html: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attributes_come_with_their_tags() {
+        let events = html_events_with_attrs(
+            "<img src=\"asset:1\" alt=\"A &amp; B &mdash; C\"/><p class=x>t</p>",
+        );
+        let (HtmlEvent::Empty(tag), attrs) = &events[0] else {
+            panic!("expected an empty tag");
+        };
+        assert_eq!(tag, "img");
+        assert_eq!(
+            attrs,
+            &vec![
+                ("src".to_string(), "asset:1".to_string()),
+                ("alt".to_string(), "A & B \u{2014} C".to_string())
+            ]
+        );
+        assert!(matches!(&events[1], (HtmlEvent::Start(t), _) if t == "p"));
+    }
 
     #[test]
     fn events_decode_entities_and_keep_text_after_bad_markup() {
@@ -264,5 +335,9 @@ mod tests {
         assert_eq!(count_words("<p>one two</p><p>three</p>"), 3);
         assert_eq!(count_words("<p>one<br>two</p>"), 2);
         assert_eq!(count_words(""), 0);
+        assert_eq!(
+            count_words("<p>one<arnora-note>not counted</arnora-note> two</p>"),
+            2
+        );
     }
 }

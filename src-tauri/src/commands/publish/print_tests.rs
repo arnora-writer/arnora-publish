@@ -1210,3 +1210,312 @@ fn write_design_samples() {
         .unwrap();
     }
 }
+
+// ----------------------------------------------------------------------------
+// Nonfiction: images, notes, subheadings, lists and quotes
+// ----------------------------------------------------------------------------
+
+/// A nonfiction chapter's HTML, with an image (`asset`) and two notes.
+fn nonfiction_html(chapter: usize, asset: Uuid) -> String {
+    format!(
+        "<p>{p0}<arnora-note>Harbour records, volume {chapter}, page 12.</arnora-note> {p1}</p>\
+<h3>What the ledgers show</h3><p>{p2}</p><p>{p3}<arnora-note>The figures are rounded.<arnora-np/>A second paragraph explains the rounding.</arnora-note></p>\
+<figure><img src=\"asset:{asset}\" alt=\"A chart of tonnage by year\"/><figcaption>Figure {chapter}. Tonnage landed at the harbour, by year.</figcaption></figure>\
+<h4>A closer look</h4><ul><li><p>Salt, by the barrel.</p></li><li><p>Timber, by the load.</p></li></ul>\
+<ol><li><p>First, count the barrels.</p></li><li><p>Then weigh a sample.</p></li></ol>\
+<blockquote><p>{p4}</p></blockquote><p>{p5}</p><p>{p6}</p><p>{p7}</p>",
+        p0 = PROSE[0],
+        p1 = PROSE[1],
+        p2 = PROSE[4],
+        p3 = PROSE[5],
+        p4 = PROSE[3],
+        p5 = PROSE[6],
+        p6 = PROSE[7],
+        p7 = PROSE[2],
+    )
+}
+
+/// A nonfiction book of `chapters` chapters, each with one image of
+/// `image_px` (width, height) in `rgb`.
+fn nonfiction_book(
+    kind: EditionKind,
+    chapters: usize,
+    image_px: (u32, u32),
+    rgb: (u8, u8, u8),
+    adjust: impl FnOnce(&mut PresetSettings),
+) -> PrintInputs {
+    let (conn, book_id) = setup();
+    let image = crate::db::ImportedImage::new(
+        "chart.png",
+        crate::test_images::png(image_px.0, image_px.1, rgb),
+    )
+    .unwrap();
+    crate::db::sync_assets(&conn, &book_id, std::slice::from_ref(&image)).unwrap();
+    for c in 0..chapters {
+        let ch = add_chapter(
+            &conn,
+            book_id,
+            &format!("The Harbour Trade {}", c + 1),
+            c as i32,
+            false,
+        );
+        add_scene(&conn, ch, 0, &nonfiction_html(c + 1, image.id));
+    }
+    add_matter(&conn, book_id, MatterKind::Title, 0, "");
+    add_matter(&conn, book_id, MatterKind::Contents, 1, "");
+    let id = edition(&conn, book_id, kind, |e| {
+        e.preset_id = Some(Uuid::parse_str(crate::db::publish::GRAYLING_PRESET_ID).unwrap());
+    });
+    let mut inputs = gather_inputs(&conn, &id, YEAR).unwrap();
+    adjust(&mut inputs.preset);
+    inputs
+}
+
+fn chapter_blocks(doc: &print_layout::PrintDoc, n: usize) -> Vec<PrintBlock> {
+    doc.sections
+        .iter()
+        .filter_map(|s| match s {
+            PrintSection::Chapter { blocks, .. } => Some(blocks.clone()),
+            _ => None,
+        })
+        .nth(n)
+        .unwrap()
+}
+
+fn note_numbers(blocks: &[PrintBlock]) -> Vec<u32> {
+    let mut out = Vec::new();
+    for b in blocks {
+        if let PrintBlock::P { runs, words, .. } = b {
+            for r in runs.iter().chain(words.iter().flatten()) {
+                if let Some(note) = &r.note {
+                    out.push(note.n);
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn nonfiction_lays_out_with_images_footnotes_and_subheadings() {
+    let inputs = nonfiction_book(
+        EditionKind::Paperback,
+        12,
+        (1600, 900),
+        (60, 60, 60),
+        |_| {},
+    );
+    let doc = print_layout::build_print_doc(&inputs, false);
+    // Notes restart in each chapter, and footnotes leave no Notes block.
+    for n in 0..2 {
+        let blocks = chapter_blocks(&doc, n);
+        assert_eq!(note_numbers(&blocks), [1, 2]);
+        assert!(!blocks.iter().any(|b| matches!(b, PrintBlock::Notes { .. })));
+        assert!(blocks
+            .iter()
+            .any(|b| matches!(b, PrintBlock::H { level: 3, .. })));
+        assert!(blocks
+            .iter()
+            .any(|b| matches!(b, PrintBlock::H { level: 4, .. })));
+        assert!(blocks.iter().any(
+            |b| matches!(b, PrintBlock::Image { caption, alt, .. } if !caption.is_empty() && alt.contains("tonnage"))
+        ));
+    }
+    assert_eq!(doc.files.len(), 1, "one image file, used in every chapter");
+    assert!(print_layout::body_text(&doc).contains("Tonnage landed at the harbour"));
+
+    let layout = lay_out_inputs(&inputs).unwrap();
+    assert!(layout.warnings.is_empty(), "{:?}", layout.warnings);
+    let issues = preflight_for(&layout, &inputs).unwrap();
+    assert_eq!(preflight::error_count(&issues), 0, "{issues:?}");
+    assert!(
+        !issues
+            .iter()
+            .any(|i| i.code.starts_with("image") || i.code == "colour-image"),
+        "{issues:?}"
+    );
+    let images = preflight::placed_images(&layout);
+    assert_eq!(images.len(), 12);
+    assert!(
+        images.iter().all(|i| i.ppi >= 300.0 && !i.colour),
+        "{images:?}"
+    );
+    // The footnote text is on the page with its reference.
+    let texts: Vec<String> = (0..layout.page_count)
+        .map(|p| squash(&page_text(&layout.document, p)))
+        .collect();
+    let page = texts
+        .iter()
+        .position(|t| t.contains("Harbourrecords,volume1,page12."))
+        .unwrap_or_else(|| panic!("footnote not found"));
+    assert!(
+        texts[page].contains("Thelampinthebakery"),
+        "{}",
+        texts[page]
+    );
+}
+
+#[test]
+fn endnotes_gather_after_each_chapter() {
+    let inputs = nonfiction_book(EditionKind::Paperback, 8, (1600, 900), (60, 60, 60), |p| {
+        p.notes = crate::db::publish::NoteStyle::Endnotes
+    });
+    let doc = print_layout::build_print_doc(&inputs, false);
+    let blocks = chapter_blocks(&doc, 0);
+    let Some(PrintBlock::Notes { notes }) = blocks.last() else {
+        panic!("expected the chapter's notes last");
+    };
+    assert_eq!(notes.len(), 2);
+    assert_eq!(notes[1].paragraphs.len(), 2);
+    let layout = lay_out_inputs(&inputs).unwrap();
+    assert!(layout.warnings.is_empty(), "{:?}", layout.warnings);
+    let all: String = (0..layout.page_count)
+        .map(|p| squash(&page_text(&layout.document, p)))
+        .collect();
+    assert!(
+        all.contains("Notes1.Harbourrecords,volume1,page12."),
+        "endnotes are printed"
+    );
+}
+
+#[test]
+fn image_checks_find_low_resolution_and_colour() {
+    // A small image stretched across the measure.
+    let soft = nonfiction_book(EditionKind::Paperback, 8, (400, 240), (60, 60, 60), |_| {});
+    let issues = preflight_for(&lay_out_inputs(&soft).unwrap(), &soft).unwrap();
+    let warning = issues
+        .iter()
+        .find(|i| i.code == "image-resolution")
+        .unwrap_or_else(|| panic!("{issues:?}"));
+    assert!(warning.page.is_some() && warning.at.is_some());
+    assert!(warning.message.contains("ppi"));
+
+    // Colour in a black-and-white edition, but not in a colour one.
+    let colour_bw = nonfiction_book(
+        EditionKind::D2dPaperback,
+        8,
+        (1600, 900),
+        (200, 40, 40),
+        |_| {},
+    );
+    let issues = preflight_for(&lay_out_inputs(&colour_bw).unwrap(), &colour_bw).unwrap();
+    assert!(
+        issues.iter().any(|i| i.code == "colour-image"),
+        "{issues:?}"
+    );
+    let colour = nonfiction_book(
+        EditionKind::Paperback,
+        8,
+        (1600, 900),
+        (200, 40, 40),
+        |_| {},
+    );
+    let issues = preflight_for(&lay_out_inputs(&colour).unwrap(), &colour).unwrap();
+    assert!(
+        !issues.iter().any(|i| i.code == "colour-image"),
+        "{issues:?}"
+    );
+}
+
+#[test]
+fn the_ebook_links_notes_and_carries_the_images() {
+    let mut inputs = nonfiction_book(EditionKind::Paperback, 2, (1600, 900), (60, 60, 60), |_| {});
+    inputs.edition.kind = EditionKind::Epub;
+    let pkg = crate::commands::publish::epub::build_package(
+        &inputs,
+        crate::commands::publish::epub::Extras::default(),
+        "2026-12-11T12:00:00Z",
+    )
+    .unwrap();
+    let chapter = pkg.docs.iter().find(|d| d.id == "chapter-001").unwrap();
+    let body = &chapter.body;
+    assert!(body.contains("<sup><a class=\"noteref\" epub:type=\"noteref\" role=\"doc-noteref\" id=\"r1\" href=\"#n1\">1</a></sup>"), "{body}");
+    assert!(
+        body.contains("<section class=\"endnotes\" epub:type=\"endnotes\" role=\"doc-endnotes\">")
+    );
+    assert!(body.contains("<li id=\"n2\" epub:type=\"endnote\"><p>The figures are rounded.</p><p>A second paragraph explains the rounding. <a class=\"backlink\" href=\"#r2\""), "{body}");
+    assert!(
+        body.contains("<h2>What the ledgers show</h2>") && body.contains("<h3>A closer look</h3>")
+    );
+    let image = pkg.assets.iter().find(|a| a.id == "img-1").unwrap();
+    assert_eq!(image.media_type, "image/png");
+    assert!(body.contains(&format!(
+        "<img src=\"{}\" alt=\"A chart of tonnage by year\"/>",
+        image.href
+    )));
+    assert!(
+        body.contains("<figcaption>Figure 1. Tonnage landed at the harbour, by year.</figcaption>")
+    );
+    assert!(pkg
+        .opf
+        .contains(&format!("href=\"{}\" media-type=\"image/png\"", image.href)));
+    assert_eq!(
+        pkg.assets
+            .iter()
+            .filter(|a| a.id.starts_with("img-"))
+            .count(),
+        1
+    );
+}
+
+#[test]
+#[ignore = "writes sample PDFs and EPUBs; set ARNORA_SAMPLE_DIR"]
+fn write_nonfiction_samples() {
+    let dir = std::env::var("ARNORA_SAMPLE_DIR").expect("set ARNORA_SAMPLE_DIR");
+    let dir = std::path::Path::new(&dir);
+    std::fs::create_dir_all(dir).unwrap();
+    let runs = [
+        (
+            "grayling-footnotes-6x9",
+            nonfiction_book(
+                EditionKind::Paperback,
+                12,
+                (1600, 900),
+                (60, 60, 60),
+                |_| {},
+            ),
+        ),
+        (
+            "grayling-endnotes-6x9",
+            nonfiction_book(EditionKind::Paperback, 12, (1600, 900), (60, 60, 60), |p| {
+                p.notes = crate::db::publish::NoteStyle::Endnotes
+            }),
+        ),
+    ];
+    for (name, inputs) in runs {
+        let report = write_print_pdf(
+            &inputs,
+            dir.join(format!("{name}.pdf")).to_str().unwrap(),
+            now_datetime(),
+        )
+        .unwrap();
+        println!(
+            "{name}: {} pages, {:?}",
+            report.page_count, report.preflight
+        );
+        let layout = lay_out_inputs(&inputs).unwrap();
+        for page in render_pngs(&layout.document, &[], 1.5).unwrap() {
+            if page.page > 10 {
+                break;
+            }
+            let b64 = page.data_url.trim_start_matches("data:image/png;base64,");
+            let png = base64::engine::general_purpose::STANDARD
+                .decode(b64)
+                .unwrap();
+            std::fs::write(dir.join(format!("{name}-p{:02}.png", page.page)), png).unwrap();
+        }
+        let mut ebook = inputs.clone();
+        ebook.edition.kind = EditionKind::Epub;
+        let pkg = crate::commands::publish::epub::build_package(
+            &ebook,
+            crate::commands::publish::epub::Extras::default(),
+            "2026-12-11T12:00:00Z",
+        )
+        .unwrap();
+        crate::commands::publish::epub::write_epub(
+            &pkg,
+            dir.join(format!("{name}.epub")).to_str().unwrap(),
+        )
+        .unwrap();
+    }
+}

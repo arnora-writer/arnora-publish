@@ -112,10 +112,11 @@ pub const BITTERLING_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c03";
 pub const SUNFISH_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c04";
 pub const MINNOW_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c05";
 pub const LYRETAIL_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c06";
+pub const GRAYLING_PRESET_ID: &str = "5b3c1f2e-0a6d-4c1e-9f51-7a2d3e4b5c07";
 
 /// The built-in presets: the three from PLAN.md section 5, generic starting
 /// points not tied to any imprint, then large print, compact and poetry
-/// designs (roadmap Phase 10).
+/// designs (roadmap Phase 10) and a nonfiction design (Phase 11).
 pub fn builtin_presets() -> Vec<(&'static str, &'static str, PresetSettings)> {
     let base = PresetSettings::default();
     vec![
@@ -224,6 +225,27 @@ pub fn builtin_presets() -> Vec<(&'static str, &'static str, PresetSettings)> {
                 scene_break_glyph: "*".into(),
                 running_heads: RunningHeads::AuthorTitle,
                 verse: true,
+                ..base.clone()
+            },
+        ),
+        (
+            // Nonfiction: plain chapter openings, headings set left, the
+            // chapter title in the running head, footnotes at the page foot.
+            GRAYLING_PRESET_ID,
+            "Grayling",
+            PresetSettings {
+                body_font: "Literata".into(),
+                heading_font: "Literata".into(),
+                body_size_pt: 10.5,
+                leading_pt: 14.5,
+                chapter_sink_in: 1.25,
+                chapter_number_style: ChapterNumberStyle::Numeral,
+                heading_align: HeadingAlign::Left,
+                drop_cap: false,
+                small_caps_lead_in: false,
+                scene_break_glyph: "*  *  *".into(),
+                running_heads: RunningHeads::TitleChapter,
+                notes: NoteStyle::Footnotes,
                 ..base
             },
         ),

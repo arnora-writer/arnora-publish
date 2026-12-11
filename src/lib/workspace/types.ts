@@ -158,7 +158,11 @@ export interface PresetSettings {
   verse?: boolean;
   /** Chapters (poems) follow on instead of starting a page. */
   run_on_chapters?: boolean;
+  /** Print notes at the page foot, or gathered after each chapter. */
+  notes?: NoteStyle;
 }
+
+export type NoteStyle = "footnotes" | "endnotes";
 
 export interface Preset {
   id: string;

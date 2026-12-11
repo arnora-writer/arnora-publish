@@ -268,6 +268,7 @@ const LATER_SWITCHES: Partial<PresetSettings> = {
   compact_margins: false,
   verse: false,
   run_on_chapters: false,
+  notes: "footnotes",
 };
 
 export function effectiveSettings(

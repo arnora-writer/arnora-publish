@@ -84,6 +84,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "encoding_rs",
+ "image",
  "quick-xml 0.41.0",
  "rusqlite",
  "serde",

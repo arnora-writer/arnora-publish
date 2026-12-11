@@ -21,7 +21,7 @@ fn chapter_with_scene(conn: &Connection, book_id: Uuid) -> (Uuid, Uuid) {
 }
 
 #[test]
-fn initialize_is_idempotent_and_seeds_three_builtins() {
+fn initialize_is_idempotent_and_seeds_the_builtins() {
     let (conn, _) = setup();
     initialize(&conn).unwrap();
     initialize(&conn).unwrap();
@@ -31,6 +31,7 @@ fn initialize_is_idempotent_and_seeds_three_builtins() {
         names,
         [
             "Bitterling",
+            "Grayling",
             "Lyretail",
             "Minnow",
             "Moonfish",
@@ -635,9 +636,13 @@ fn preset_settings_fill_missing_fields_from_defaults() {
 #[test]
 fn builtin_presets_differ_from_each_other() {
     let presets = builtin_presets();
-    assert_eq!(presets.len(), 6);
+    assert_eq!(presets.len(), 7);
     let ids: std::collections::HashSet<_> = presets.iter().map(|p| p.0).collect();
-    assert_eq!(ids.len(), 6);
+    assert_eq!(ids.len(), 7);
+    // Nonfiction: footnotes, headings set left, no drop caps.
+    assert_eq!(presets[6].0, GRAYLING_PRESET_ID);
+    assert_eq!(presets[6].2.notes, NoteStyle::Footnotes);
+    assert!(!presets[6].2.drop_cap && presets[6].2.heading_align == HeadingAlign::Left);
     // Large print, compact and poetry each set their own switch.
     assert!(presets[3].2.large_print && presets[3].2.body_size_pt >= LARGE_PRINT_MIN_PT);
     assert!(presets[4].2.compact_margins);

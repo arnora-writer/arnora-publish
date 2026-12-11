@@ -9,10 +9,11 @@
 use super::ir::{Block, Book, Indent, Inline, Run, Section};
 use crate::db::publish::{
     ChapterNumberStyle, Edition, FrontMatterFolios, HeadingAlign, MarginsIn, MatterItem,
-    MatterKind, PenNameProfile, Placement, PresetSettings, PrintOverrides, RunningHeads,
+    MatterKind, NoteStyle, PenNameProfile, Placement, PresetSettings, PrintOverrides, RunningHeads,
 };
 use crate::kindling_derived::typography::transform_text_in_context;
 use serde::Serialize;
+use std::collections::BTreeMap;
 use uuid::Uuid;
 
 // ============================================================================
@@ -25,6 +26,10 @@ pub struct PrintDoc {
     pub author: String,
     pub settings: PrintSettings,
     pub sections: Vec<PrintSection>,
+    /// The image files the sections name (`PrintBlock::Image::file`), served
+    /// to Typst beside `book.json` and packed into the EPUB.
+    #[serde(skip)]
+    pub files: Vec<(String, Vec<u8>)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -58,6 +63,8 @@ pub struct PrintSettings {
     pub compact_margins: bool,
     /// A large print design, for preflight's minimum size check.
     pub large_print: bool,
+    /// Footnotes at the page foot, or endnotes after each chapter.
+    pub notes: NoteStyle,
 }
 
 /// Where a section's first page falls.
@@ -145,6 +152,9 @@ pub enum PrintBlock {
     },
     H {
         runs: Vec<PrintRun>,
+        /// The manuscript's heading level: 3 for a subheading, 4 and below
+        /// for the levels under it.
+        level: u8,
     },
     /// Poetry: lines as written. `stanza` puts a blank line before it.
     Verse {
@@ -164,6 +174,31 @@ pub enum PrintBlock {
         ordered: bool,
         items: Vec<Vec<PrintBlock>>,
     },
+    Image {
+        /// Where the image is served: a Typst file name, and the EPUB href.
+        file: String,
+        alt: String,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        caption: Vec<PrintRun>,
+        /// The manuscript's width in inches; `None` fills the measure.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        width_in: Option<f32>,
+        /// Width over height, from the pixels.
+        aspect: f32,
+        width_px: u32,
+        height_px: u32,
+    },
+    /// A chapter's endnotes, in order.
+    Notes {
+        notes: Vec<PrintNote>,
+    },
+}
+
+/// A note with its number in the chapter.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PrintNote {
+    pub n: u32,
+    pub paragraphs: Vec<Vec<PrintRun>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -202,6 +237,10 @@ pub struct PrintRun {
     /// print shows the text.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    /// A note reference: the run has no text, and the note goes at the foot
+    /// of the page or, numbered, after the chapter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<Box<PrintNote>>,
 }
 
 impl PrintRun {
@@ -229,6 +268,7 @@ impl PrintRun {
             s: run.strikethrough,
             sc: run.small_caps,
             link: None,
+            note: None,
         }
     }
 
@@ -269,6 +309,34 @@ pub struct PrintInputs {
     /// For an ebook: the print edition its page list comes from
     /// (`ebook.page_numbers_from`), gathered ready to lay out.
     pub page_source: Option<Box<PrintInputs>>,
+    /// The manuscript's images, by asset id.
+    pub images: BTreeMap<Uuid, BookImage>,
+}
+
+/// An image from the book file, checked to be a PNG or JPEG.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BookImage {
+    pub extension: &'static str,
+    pub bytes: Vec<u8>,
+    pub width_px: u32,
+    pub height_px: u32,
+}
+
+impl BookImage {
+    /// `None` for anything but a PNG or JPEG with readable dimensions.
+    pub fn from_bytes(bytes: Vec<u8>) -> Option<Self> {
+        let info = super::epub::sniff_image(&bytes)?;
+        (info.width > 0 && info.height > 0).then_some(Self {
+            extension: info.extension,
+            width_px: info.width,
+            height_px: info.height,
+            bytes,
+        })
+    }
+
+    pub fn file_name(&self, id: &Uuid) -> String {
+        format!("images/{id}.{}", self.extension)
+    }
 }
 
 impl PrintInputs {
@@ -380,24 +448,45 @@ fn typeset_plain(text: &str) -> String {
     transform_text_in_context(None, text.trim(), "")
 }
 
-fn runs_of(inlines: &[Inline]) -> Vec<PrintRun> {
+/// A note reference run, numbered next in `notes` (which also keeps it).
+fn note_run(paragraphs: &[Vec<Inline>], notes: &mut Vec<PrintNote>) -> PrintRun {
+    let note = PrintNote {
+        n: notes.len() as u32 + 1,
+        // A note inside a note has nowhere to go; its text is kept.
+        paragraphs: paragraphs
+            .iter()
+            .map(|p| runs_of(p, &mut Vec::new()))
+            .collect(),
+    };
+    notes.push(note.clone());
+    PrintRun {
+        note: Some(Box::new(note)),
+        ..PrintRun::default()
+    }
+}
+
+fn runs_of(inlines: &[Inline], notes: &mut Vec<PrintNote>) -> Vec<PrintRun> {
     inlines
         .iter()
         .map(|inline| match inline {
             Inline::Text(run) => PrintRun::from_run(run),
             Inline::LineBreak => PrintRun::line_break(),
             Inline::SourceLine => PrintRun::plain(" "),
+            Inline::Note { paragraphs } => note_run(paragraphs, notes),
         })
         .collect()
 }
 
 /// A paragraph's lines as written, for poetry: split at every line break,
 /// soft-wrapped source lines included.
-fn verse_lines(inlines: &[Inline]) -> Vec<Vec<PrintRun>> {
+fn verse_lines(inlines: &[Inline], notes: &mut Vec<PrintNote>) -> Vec<Vec<PrintRun>> {
     let mut lines = vec![Vec::new()];
     for inline in inlines {
         match inline {
             Inline::Text(run) => lines.last_mut().unwrap().push(PrintRun::from_run(run)),
+            Inline::Note { paragraphs } => {
+                lines.last_mut().unwrap().push(note_run(paragraphs, notes))
+            }
             Inline::LineBreak | Inline::SourceLine => lines.push(Vec::new()),
         }
     }
@@ -416,6 +505,14 @@ pub fn split_words(runs: &[PrintRun]) -> Vec<Vec<PrintRun>> {
                 words.push(std::mem::take(&mut current));
             }
             words.push(vec![run.clone()]);
+            continue;
+        }
+        // A note reference sticks to the word before it.
+        if run.note.is_some() {
+            match words.last_mut() {
+                Some(last) if current.is_empty() => last.push(run.clone()),
+                _ => current.push(run.clone()),
+            }
             continue;
         }
         let mut pieces = run.text.split(' ').peekable();
@@ -500,7 +597,13 @@ fn mark_lead_in(words: &mut [Vec<PrintRun>]) {
 pub fn join_words(words: Vec<Vec<PrintRun>>) -> Vec<PrintRun> {
     let mut out: Vec<PrintRun> = Vec::new();
     let push = |run: PrintRun, out: &mut Vec<PrintRun>| match out.last_mut() {
-        Some(last) if !last.br && !run.br && last.with_text("") == run.with_text("") => {
+        Some(last)
+            if !last.br
+                && !run.br
+                && last.note.is_none()
+                && run.note.is_none()
+                && last.with_text("") == run.with_text("") =>
+        {
             last.text.push_str(&run.text)
         }
         _ => out.push(run),
@@ -529,8 +632,13 @@ pub struct Opener {
     pub lead_in: bool,
 }
 
-fn paragraph(inlines: &[Inline], indent: Indent, opener: Opener) -> PrintBlock {
-    let mut runs = runs_of(inlines);
+fn paragraph(
+    inlines: &[Inline],
+    indent: Indent,
+    opener: Opener,
+    notes: &mut Vec<PrintNote>,
+) -> PrintBlock {
+    let mut runs = runs_of(inlines, notes);
     let indent = indent == Indent::FirstLine;
     if !opener.drop_cap && !opener.lead_in {
         return PrintBlock::P {
@@ -572,15 +680,22 @@ fn paragraph(inlines: &[Inline], indent: Indent, opener: Opener) -> PrintBlock {
 // Blocks
 // ============================================================================
 
+/// What block conversion needs besides the blocks themselves.
+struct Conv<'a> {
+    /// The opener for the paragraph after a scene break with these overrides.
+    after_break: &'a dyn Fn(PrintOverrides) -> Opener,
+    break_ornament: bool,
+    verse: bool,
+    images: &'a BTreeMap<Uuid, BookImage>,
+}
+
 /// Convert IR blocks. `first` is the opener for a paragraph that starts the
-/// sequence; `after_break` gives the opener for the paragraph after a scene
-/// break with the given overrides.
+/// sequence. Notes are numbered on into `notes`.
 fn convert_blocks(
     blocks: &[Block],
     first: Opener,
-    after_break: &dyn Fn(PrintOverrides) -> Opener,
-    break_ornament: bool,
-    verse: bool,
+    c: &Conv,
+    notes: &mut Vec<PrintNote>,
 ) -> Vec<PrintBlock> {
     let mut out = Vec::with_capacity(blocks.len());
     let mut pending = Some(first);
@@ -595,9 +710,9 @@ fn convert_blocks(
                 gap_before,
                 ..
             },
-        ) = (verse, block)
+        ) = (c.verse, block)
         {
-            let lines = verse_lines(inlines);
+            let lines = verse_lines(inlines, notes);
             // A blank line before it, or several lines in it or the one
             // before (one paragraph per stanza), starts a stanza. Lines typed
             // one paragraph each with no blank between stay together.
@@ -611,45 +726,65 @@ fn convert_blocks(
             Block::Paragraph {
                 inlines, indent, ..
             } => {
-                out.push(paragraph(inlines, *indent, opener));
+                out.push(paragraph(inlines, *indent, opener, notes));
             }
-            Block::Heading { inlines, .. } => out.push(PrintBlock::H {
-                runs: runs_of(inlines),
+            Block::Heading { inlines, level } => out.push(PrintBlock::H {
+                runs: runs_of(inlines, notes),
+                level: (*level).max(3),
             }),
             Block::SceneBreak { overrides, scene } => {
                 out.push(PrintBlock::Break {
-                    ornament: overrides.ornament.unwrap_or(break_ornament),
+                    ornament: overrides.ornament.unwrap_or(c.break_ornament),
                     scene: *scene,
                 });
-                pending = Some(after_break(*overrides));
+                pending = Some((c.after_break)(*overrides));
             }
             Block::Blockquote { blocks } => out.push(PrintBlock::Quote {
-                blocks: convert_blocks(
-                    blocks,
-                    Opener::default(),
-                    after_break,
-                    break_ornament,
-                    verse,
-                ),
+                blocks: convert_blocks(blocks, Opener::default(), c, notes),
             }),
             Block::List { ordered, items } => out.push(PrintBlock::List {
                 ordered: *ordered,
                 items: items
                     .iter()
-                    .map(|item| {
-                        convert_blocks(item, Opener::default(), after_break, break_ornament, verse)
-                    })
+                    .map(|item| convert_blocks(item, Opener::default(), c, notes))
                     .collect(),
             }),
+            Block::Image {
+                asset,
+                alt,
+                caption,
+                width_in,
+            } => {
+                // An image missing from the book file is left out.
+                if let Some(image) = c.images.get(asset) {
+                    out.push(PrintBlock::Image {
+                        file: image.file_name(asset),
+                        alt: alt.clone(),
+                        caption: runs_of(caption, notes),
+                        width_in: *width_in,
+                        aspect: image.width_px as f32 / image.height_px as f32,
+                        width_px: image.width_px,
+                        height_px: image.height_px,
+                    });
+                }
+            }
         }
     }
     out
 }
 
 /// Matter blocks: no openers, and optionally no indents and centred lines.
+/// Matter has no images or notes of its own.
 fn matter_blocks(blocks: &[Block], centered: bool) -> Vec<PrintBlock> {
     let plain = |_: PrintOverrides| Opener::default();
-    let mut out = convert_blocks(blocks, Opener::default(), &plain, true, false);
+    let images = BTreeMap::new();
+    let c = Conv {
+        after_break: &plain,
+        break_ornament: true,
+        verse: false,
+        images: &images,
+    };
+    let mut out = convert_blocks(blocks, Opener::default(), &c, &mut Vec::new());
     if centered {
         for block in &mut out {
             if let PrintBlock::P { indent, align, .. } = block {
@@ -977,6 +1112,14 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
         drop_cap: o.drop_cap.unwrap_or(false),
         lead_in: preset.small_caps_lead_in,
     };
+    let conv = Conv {
+        after_break: &after_break,
+        break_ornament: true,
+        verse: preset.verse,
+        images: &inputs.images,
+    };
+    // The ebook always links notes to endnotes after the chapter.
+    let endnotes = target == Target::Ebook || preset.notes == NoteStyle::Endnotes;
     let mut first_body = true;
     let mut after_part = false;
     let mut after_chapter = false;
@@ -997,6 +1140,11 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
                 };
                 let ch_title = typeset_plain(&ch.title);
                 let show_title = !is_generic_title(&ch_title, ch.number);
+                let mut notes = Vec::new();
+                let mut blocks = convert_blocks(&ch.blocks, opener, &conv, &mut notes);
+                if endnotes && !notes.is_empty() {
+                    blocks.push(PrintBlock::Notes { notes });
+                }
                 sections.push(PrintSection::Chapter {
                     number_text: chapter_number_text(preset.chapter_number_style, ch.number),
                     title: if show_title {
@@ -1013,7 +1161,7 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
                             .unwrap_or(preset.chapters_start_recto),
                     run_on: preset.run_on_chapters && after_chapter,
                     reset_folio: std::mem::take(&mut first_body),
-                    blocks: convert_blocks(&ch.blocks, opener, &after_break, true, preset.verse),
+                    blocks,
                 });
                 after_part = false;
                 after_chapter = true;
@@ -1059,9 +1207,40 @@ pub fn build_doc(inputs: &PrintInputs, blank_last_page: bool, target: Target) ->
             verse: preset.verse,
             compact_margins: preset.compact_margins,
             large_print: preset.large_print,
+            notes: preset.notes,
         },
+        files: used_files(&sections, &inputs.images),
         sections,
     }
+}
+
+/// The image files the sections use, each once.
+fn used_files(
+    sections: &[PrintSection],
+    images: &BTreeMap<Uuid, BookImage>,
+) -> Vec<(String, Vec<u8>)> {
+    fn walk(blocks: &[PrintBlock], out: &mut Vec<String>) {
+        for b in blocks {
+            match b {
+                PrintBlock::Image { file, .. } if !out.contains(file) => out.push(file.clone()),
+                PrintBlock::Quote { blocks } => walk(blocks, out),
+                PrintBlock::List { items, .. } => items.iter().for_each(|i| walk(i, out)),
+                _ => {}
+            }
+        }
+    }
+    let mut names = Vec::new();
+    for s in sections {
+        if let PrintSection::Chapter { blocks, .. } | PrintSection::Matter { blocks, .. } = s {
+            walk(blocks, &mut names);
+        }
+    }
+    images
+        .iter()
+        .map(|(id, image)| (image.file_name(id), image))
+        .filter(|(name, _)| names.contains(name))
+        .map(|(name, image)| (name, image.bytes.clone()))
+        .collect()
 }
 
 /// All the text a reader would see in the body, for tests and word checks.
@@ -1084,7 +1263,13 @@ pub fn body_text(doc: &PrintDoc) -> String {
                         out.push(runs_text(runs));
                     }
                 }
-                PrintBlock::H { runs } => out.push(runs_text(runs)),
+                PrintBlock::H { runs, .. } => out.push(runs_text(runs)),
+                PrintBlock::Image { caption, .. } => {
+                    if !caption.is_empty() {
+                        out.push(runs_text(caption))
+                    }
+                }
+                PrintBlock::Notes { .. } => {}
                 PrintBlock::Verse { lines, .. } => {
                     let lines: Vec<String> = lines.iter().map(|l| runs_text(l)).collect();
                     out.push(lines.join("\n"));

@@ -3,8 +3,10 @@
 //!
 //! A scene is a run of prose between scene breaks, stored as the small HTML
 //! subset the Book IR reads (`p`, `em`, `strong`, `u`, `s`, `br`, `h1`-`h6`,
-//! `blockquote`, `ul`/`ol`/`li`, `hr`, and small-caps spans). Importers write
-//! it; nothing in the app edits it.
+//! `blockquote`, `ul`/`ol`/`li`, `hr`, small-caps spans, `figure` with
+//! `<img src="asset:…">` and `figcaption`, and `<arnora-note>` notes).
+//! Importers write it; nothing in the app edits it. The images it names are
+//! rows of `assets`, kept in step with the manuscript on every import.
 
 use rusqlite::{params, Connection, OptionalExtension, Result, Row};
 use serde::{Deserialize, Serialize};
@@ -58,8 +60,9 @@ pub fn initialize(conn: &Connection) -> Result<()> {
             html TEXT NOT NULL DEFAULT ''
         );
 
-        -- Images the book needs (cover, ornaments, author photo), stored in the
-        -- file so it renders the same on any computer.
+        -- The manuscript's images, stored in the file so the book renders the
+        -- same on any computer. The id comes from the image's bytes, so an
+        -- unchanged image keeps its id when the manuscript is imported again.
         CREATE TABLE IF NOT EXISTS assets (
             id TEXT PRIMARY KEY,
             book_id TEXT NOT NULL REFERENCES book(id) ON DELETE CASCADE,
@@ -73,6 +76,112 @@ pub fn initialize(conn: &Connection) -> Result<()> {
         CREATE INDEX IF NOT EXISTS idx_scenes_chapter ON scenes(chapter_id, position);
         "#,
     )
+}
+
+// ============================================================================
+// Images
+// ============================================================================
+
+/// An image read from a manuscript, ready to store.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedImage {
+    pub id: Uuid,
+    /// The file name it had in the manuscript, for people reading the file.
+    pub name: String,
+    pub media_type: String,
+    pub data: Vec<u8>,
+}
+
+/// A PNG with transparency, flattened onto white (greyscale stays
+/// greyscale). `None` when it has none, or can't be decoded.
+fn opaque_png(data: &[u8]) -> Option<Vec<u8>> {
+    use image::{DynamicImage, ImageBuffer, ImageFormat, Luma, Rgb};
+    let img = image::load_from_memory_with_format(data, ImageFormat::Png).ok()?;
+    if !img.color().has_alpha() {
+        return None;
+    }
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let over_white = |c: u8, a: u8| {
+        ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a)) + 127) / 255) as u8
+    };
+    let flat = if img.color().has_color() {
+        DynamicImage::ImageRgb8(ImageBuffer::from_fn(w, h, |x, y| {
+            let p = rgba.get_pixel(x, y).0;
+            Rgb([
+                over_white(p[0], p[3]),
+                over_white(p[1], p[3]),
+                over_white(p[2], p[3]),
+            ])
+        }))
+    } else {
+        DynamicImage::ImageLuma8(ImageBuffer::from_fn(w, h, |x, y| {
+            let p = rgba.get_pixel(x, y).0;
+            Luma([over_white(p[0], p[3])])
+        }))
+    };
+    let mut out = std::io::Cursor::new(Vec::new());
+    flat.write_to(&mut out, ImageFormat::Png).ok()?;
+    Some(out.into_inner())
+}
+
+impl ImportedImage {
+    /// A PNG or JPEG, with an id made from its bytes. `None` for any other
+    /// format (Word's EMF drawings, GIFs, SVGs), which the importers count
+    /// as left out. A transparent PNG is flattened onto white, since print
+    /// PDFs can't carry transparency.
+    pub fn new(name: impl Into<String>, data: Vec<u8>) -> Option<Self> {
+        use sha2::{Digest, Sha256};
+        crate::commands::publish::epub::sniff_image(&data)?;
+        let data = opaque_png(&data).unwrap_or(data);
+        let info = crate::commands::publish::epub::sniff_image(&data)?;
+        let digest = Sha256::digest(&data);
+        let mut bytes = [0u8; 16];
+        bytes.copy_from_slice(&digest[..16]);
+        Some(Self {
+            id: uuid::Builder::from_random_bytes(bytes).into_uuid(),
+            name: name.into(),
+            media_type: info.media_type.to_string(),
+            data,
+        })
+    }
+}
+
+/// Every stored image of the book, as `(id, bytes)`.
+pub fn get_assets(conn: &Connection, book_id: &Uuid) -> Result<Vec<(Uuid, Vec<u8>)>> {
+    let mut stmt = conn.prepare("SELECT id, data FROM assets WHERE book_id = ?1 ORDER BY id")?;
+    let rows = stmt.query_map(params![book_id.to_string()], |row| {
+        Ok((parse_uuid(&row.get::<_, String>(0)?), row.get(1)?))
+    })?;
+    rows.collect()
+}
+
+/// Make the stored images exactly `images`: add new ones, drop the rest.
+pub fn sync_assets(conn: &Connection, book_id: &Uuid, images: &[ImportedImage]) -> Result<()> {
+    let keep: Vec<String> = images.iter().map(|i| i.id.to_string()).collect();
+    let mut stmt = conn.prepare("SELECT id FROM assets WHERE book_id = ?1")?;
+    let stored: Vec<String> = stmt
+        .query_map(params![book_id.to_string()], |row| row.get(0))?
+        .collect::<Result<_>>()?;
+    for id in stored.iter().filter(|id| !keep.contains(id)) {
+        conn.execute("DELETE FROM assets WHERE id = ?1", params![id])?;
+    }
+    let now = now();
+    for image in images {
+        conn.execute(
+            "INSERT OR IGNORE INTO assets (id, book_id, name, media_type, data, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                image.id.to_string(),
+                book_id.to_string(),
+                image.name,
+                image.media_type,
+                image.data,
+                now
+            ],
+        )?;
+    }
+    Ok(())
 }
 
 // ============================================================================

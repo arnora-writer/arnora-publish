@@ -417,6 +417,18 @@ pub enum ChapterNumberStyle {
     None,
 }
 
+/// Where print puts the manuscript's notes. The ebook always links them to
+/// endnotes at the end of each chapter.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteStyle {
+    /// At the foot of the page.
+    #[default]
+    Footnotes,
+    /// Gathered under "Notes" at the end of each chapter.
+    Endnotes,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum HeadingAlign {
@@ -469,6 +481,8 @@ pub struct PresetSettings {
     /// Chapters (poems) follow on from the one before instead of starting a
     /// new page.
     pub run_on_chapters: bool,
+    /// Where print sets the manuscript's notes.
+    pub notes: NoteStyle,
 }
 
 /// The smallest body size preflight accepts in a large print design.
@@ -496,6 +510,7 @@ impl Default for PresetSettings {
             compact_margins: false,
             verse: false,
             run_on_chapters: false,
+            notes: NoteStyle::Footnotes,
         }
     }
 }

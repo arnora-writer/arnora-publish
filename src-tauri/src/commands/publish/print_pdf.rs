@@ -9,7 +9,7 @@
 use super::ir;
 use super::platform::{platform_for, Platform};
 use super::preflight::{self, Issue};
-use super::print_layout::{build_print_doc, PrintDoc, PrintInputs};
+use super::print_layout::{build_print_doc, BookImage, PrintDoc, PrintInputs};
 use super::typst_world::{compile_book, compile_source, has_family, Compiled};
 use crate::db::publish::{self as pdb, MarginsIn, PresetSettings, STARGAZER_PRESET_ID};
 use base64::Engine;
@@ -78,6 +78,13 @@ pub fn gather_edition(
     };
     let matter = pdb::get_matter_items(conn, &edition.book_id).map_err(|e| e.to_string())?;
     let book = ir::build_book(conn, &edition.book_id)?;
+    // An image the importer stored is always a PNG or JPEG; anything else
+    // is left out of the layout.
+    let images = crate::db::get_assets(conn, &edition.book_id)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter_map(|(id, bytes)| BookImage::from_bytes(bytes).map(|image| (id, image)))
+        .collect();
 
     Ok(PrintInputs {
         book,
@@ -88,6 +95,7 @@ pub fn gather_edition(
         trim_in,
         year,
         page_source: None,
+        images,
     })
 }
 
@@ -140,7 +148,13 @@ pub struct Layout {
 
 fn compile_doc(doc: &PrintDoc) -> Result<Compiled, String> {
     let json = serde_json::to_vec(doc).map_err(|e| e.to_string())?;
-    compile_book(json)
+    compile_book(
+        json,
+        doc.files
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.clone()))
+            .collect(),
+    )
 }
 
 fn check_fonts(doc: &PrintDoc) -> Result<(), String> {

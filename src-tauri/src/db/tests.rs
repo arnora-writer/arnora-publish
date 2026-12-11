@@ -199,3 +199,72 @@ fn source_kinds_round_trip_as_text() {
     }
     assert_eq!(SourceKind::parse("pages"), None);
 }
+
+#[test]
+fn images_are_kept_by_content() {
+    let conn = open_in_memory().unwrap();
+    let (book, _) = book_with_chapter(&conn);
+    let a = ImportedImage::new("a.png", crate::test_images::png(3, 3, (0, 0, 0))).unwrap();
+    let b = ImportedImage::new("b.png", crate::test_images::png(4, 3, (0, 0, 0))).unwrap();
+    assert_eq!(
+        a.id,
+        ImportedImage::new("again.png", a.data.clone()).unwrap().id,
+        "the id comes from the bytes"
+    );
+    assert_ne!(a.id, b.id);
+    assert!(ImportedImage::new("x.gif", b"GIF89a".to_vec()).is_none());
+    sync_assets(&conn, &book.id, &[a.clone(), b.clone(), a.clone()]).unwrap();
+    assert_eq!(get_assets(&conn, &book.id).unwrap().len(), 2);
+    sync_assets(&conn, &book.id, std::slice::from_ref(&b)).unwrap();
+    let stored = get_assets(&conn, &book.id).unwrap();
+    assert_eq!(stored, vec![(b.id, b.data.clone())]);
+    sync_assets(&conn, &book.id, &[]).unwrap();
+    assert!(get_assets(&conn, &book.id).unwrap().is_empty());
+}
+
+fn encode(img: image::DynamicImage, format: image::ImageFormat) -> Vec<u8> {
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, format).unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn transparent_pictures_are_flattened_onto_white() {
+    use image::{DynamicImage, ImageBuffer, LumaA, Rgb, Rgba};
+    let decode = |bytes: &[u8]| image::load_from_memory(bytes).unwrap();
+
+    // Half-transparent red becomes pink, with no alpha left.
+    let red = DynamicImage::ImageRgba8(ImageBuffer::from_pixel(2, 2, Rgba([255, 0, 0, 128])));
+    let flat = ImportedImage::new("red.png", encode(red, image::ImageFormat::Png)).unwrap();
+    let img = decode(&flat.data);
+    assert!(!img.color().has_alpha());
+    assert_eq!(img.to_rgb8().get_pixel(0, 0).0, [255, 127, 127]);
+
+    // Grey with alpha stays grey.
+    let grey = DynamicImage::ImageLumaA8(ImageBuffer::from_pixel(2, 2, LumaA([0, 0])));
+    let flat = ImportedImage::new("grey.png", encode(grey, image::ImageFormat::Png)).unwrap();
+    let img = decode(&flat.data);
+    assert_eq!(img.color(), image::ColorType::L8);
+    assert_eq!(
+        img.to_luma8().get_pixel(1, 1).0,
+        [255],
+        "fully clear is white"
+    );
+
+    // Opaque PNGs and JPEGs keep their bytes.
+    for format in [image::ImageFormat::Png, image::ImageFormat::Jpeg] {
+        let rgb = DynamicImage::ImageRgb8(ImageBuffer::from_pixel(2, 2, Rgb([10, 20, 30])));
+        let bytes = encode(rgb, format);
+        let kept = ImportedImage::new("kept", bytes.clone()).unwrap();
+        assert_eq!(kept.data, bytes, "{format:?}");
+    }
+    assert_eq!(
+        ImportedImage::new(
+            "j.jpg",
+            encode(DynamicImage::new_rgb8(1, 1), image::ImageFormat::Jpeg)
+        )
+        .unwrap()
+        .media_type,
+        "image/jpeg"
+    );
+}

@@ -91,6 +91,7 @@ pub fn insert_parsed(
     for scene in &parsed.scenes {
         db::insert_scene(&tx, scene).map_err(err)?;
     }
+    db::sync_assets(&tx, &parsed.book.id, &parsed.images).map_err(err)?;
     tx.commit().map_err(err)
 }
 

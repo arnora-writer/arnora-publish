@@ -109,6 +109,12 @@ export function droppedNotes(preview: ImportPreview): string[] {
       "The file has no heading styles, so chapters were found from lines like “Chapter 3” and “Prologue”."
     );
   }
+  const kept: string[] = [];
+  if (preview.image_count) kept.push(plural(preview.image_count, "image", "images"));
+  if (preview.note_count) kept.push(plural(preview.note_count, "note", "notes"));
+  if (kept.length) {
+    notes.push(`${kept.join(" and ")} came through. They're placed in print and the ebook.`);
+  }
   if (d.tracked_changes > 0) {
     notes.push(
       `${plural(d.tracked_changes, "tracked change was", "tracked changes were")} read as accepted.`
@@ -120,7 +126,11 @@ export function droppedNotes(preview: ImportPreview): string[] {
       `${plural(d.notes, "footnote or endnote is", "footnotes and endnotes are")} left out.`
     );
   }
-  if (d.images > 0) notes.push(`${plural(d.images, "image is", "images are")} left out.`);
+  if (d.images > 0) {
+    notes.push(
+      `${plural(d.images, "image is", "images are")} left out. Only PNG and JPEG pictures are kept.`
+    );
+  }
   if (d.tables > 0) {
     notes.push(`${plural(d.tables, "table becomes", "tables become")} plain paragraphs.`);
   }

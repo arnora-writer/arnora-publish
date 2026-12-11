@@ -4,8 +4,10 @@
 //!
 //! Headings map to parts, chapters and scene titles; scene-break lines map to
 //! scene splits; italic, bold, underline, strikethrough and small caps carry
-//! over. Prose is stored as a small HTML subset in each scene, which the Book
-//! IR reads for the print PDF and EPUB.
+//! over, and so do images (with alt text and captions) and footnotes and
+//! endnotes. Prose is stored as a small HTML subset in each scene, which the
+//! Book IR reads for the print PDF and EPUB; images go to the book file's
+//! `assets`.
 //!
 //! [`preview`] reports what an import would create, with the heading-level
 //! mapping it chose, so the writer can adjust [`DocxOptions`] before
@@ -23,7 +25,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::db::{BookMeta, Chapter, Scene, SourceKind};
+use crate::db::{BookMeta, Chapter, ImportedImage, Scene, SourceKind};
 
 pub use read::Dropped;
 use read::{Marks, ParaKind, Paragraph, Piece};
@@ -113,6 +115,9 @@ pub struct DocxPreview {
     pub single_blank_runs: u32,
     pub multi_blank_runs: u32,
     pub dropped: Dropped,
+    /// Images and notes carried into the book.
+    pub image_count: u32,
+    pub note_count: u32,
     /// Scrivener only: Draft items left out because "Include in Compile" is
     /// off, by title.
     pub skipped_documents: Vec<String>,
@@ -126,6 +131,8 @@ pub struct ParsedDocx {
     pub source_kind: SourceKind,
     pub chapters: Vec<Chapter>,
     pub scenes: Vec<Scene>,
+    /// The images the scenes show (`<img src="asset:…">`), each once.
+    pub images: Vec<ImportedImage>,
     pub preview: DocxPreview,
 }
 
@@ -263,6 +270,7 @@ fn escape(text: &str) -> String {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
             _ => out.push(c),
         }
     }
@@ -292,6 +300,14 @@ fn inline_html(pieces: &[Piece]) -> String {
     for piece in pieces {
         match piece {
             Piece::Break => out.push_str("<br>"),
+            // Figures are their own paragraphs by now (`split_images`).
+            Piece::Image(_) => {}
+            Piece::Note(paragraphs) => {
+                out.push_str("<arnora-note>");
+                let parts: Vec<String> = paragraphs.iter().map(|p| inline_html(p)).collect();
+                out.push_str(&parts.join("<arnora-np/>"));
+                out.push_str("</arnora-note>");
+            }
             Piece::Text(text, marks) => {
                 let (open, close) = mark_tags(*marks);
                 out.push_str(&open);
@@ -309,12 +325,69 @@ static BLANK: Paragraph = Paragraph {
     pieces: Vec::new(),
 };
 
+fn figure_html(p: &Paragraph, caption: Option<&Paragraph>) -> String {
+    let Some(Piece::Image(image)) = p.pieces.first() else {
+        return String::new();
+    };
+    let width = image
+        .width_in
+        .map(|w| format!(" data-width-in=\"{w:.2}\""))
+        .unwrap_or_default();
+    let mut out = format!(
+        "<figure><img src=\"asset:{}\" alt=\"{}\"{width}/>",
+        image.id,
+        escape(&image.alt)
+    );
+    if let Some(caption) = caption {
+        out.push_str(&format!(
+            "<figcaption>{}</figcaption>",
+            inline_html(&caption.pieces)
+        ));
+    }
+    out.push_str("</figure>");
+    out
+}
+
+/// The HTML heading tag level for each heading level kept in the prose as a
+/// subheading: the highest such level is `h3`, the next `h4`, and so on.
+pub(crate) type SubLevels = BTreeMap<u8, u8>;
+
+fn sub_levels(options: &DocxOptions, paragraphs: &[Paragraph]) -> SubLevels {
+    let mut levels: Vec<u8> = paragraphs
+        .iter()
+        .filter_map(|p| match p.kind {
+            ParaKind::Heading(l)
+                if options
+                    .heading_roles
+                    .get(&l)
+                    .copied()
+                    .unwrap_or(HeadingRole::Text)
+                    == HeadingRole::Text =>
+            {
+                Some(l)
+            }
+            _ => None,
+        })
+        .collect();
+    levels.sort_unstable();
+    levels.dedup();
+    levels
+        .into_iter()
+        .enumerate()
+        .map(|(i, l)| (l, (3 + i as u8).min(6)))
+        .collect()
+}
+
 /// Render a scene's paragraphs, grouping list items into lists and quote
 /// paragraphs into one blockquote.
-fn scene_html(paragraphs: &[&Paragraph]) -> String {
+fn scene_html(paragraphs: &[&Paragraph], subs: &SubLevels) -> String {
     let mut out = String::new();
     let mut open: Option<&str> = None;
-    for p in paragraphs {
+    let mut skip_caption = false;
+    for (i, p) in paragraphs.iter().enumerate() {
+        if std::mem::take(&mut skip_caption) && p.kind == ParaKind::Caption {
+            continue;
+        }
         // A blank line inside a list or quote doesn't split it.
         if p.kind == ParaKind::Blank && open.is_some() {
             continue;
@@ -337,7 +410,18 @@ fn scene_html(paragraphs: &[&Paragraph]) -> String {
         let inner = inline_html(&p.pieces);
         match p.kind {
             ParaKind::ListItem { .. } => out.push_str(&format!("<li><p>{inner}</p></li>")),
-            ParaKind::Heading(_) => out.push_str(&format!("<h3>{inner}</h3>")),
+            ParaKind::Heading(level) => {
+                let h = subs.get(&level).copied().unwrap_or(3);
+                out.push_str(&format!("<h{h}>{inner}</h{h}>"))
+            }
+            ParaKind::Figure => {
+                let caption = paragraphs
+                    .get(i + 1)
+                    .copied()
+                    .filter(|n| n.kind == ParaKind::Caption);
+                skip_caption = caption.is_some();
+                out.push_str(&figure_html(p, caption));
+            }
             ParaKind::Blank => out.push_str("<p></p>"),
             _ => out.push_str(&format!("<p>{inner}</p>")),
         }
@@ -520,19 +604,21 @@ fn build_outline<'a>(paragraphs: &'a [Paragraph], options: &DocxOptions) -> Outl
                     ch.new_scene(None);
                 }
             }
-            ParaKind::Body | ParaKind::Quote | ParaKind::ListItem { .. } => {
-                match current.as_mut() {
-                    Some(ch) => {
-                        ch.push(p);
-                        seen_content = true;
-                    }
-                    None if after_part => outline.skipped_part_paragraphs += 1,
-                    None => {
-                        outline.front.push(p);
-                        seen_content = true;
-                    }
+            ParaKind::Body
+            | ParaKind::Quote
+            | ParaKind::ListItem { .. }
+            | ParaKind::Figure
+            | ParaKind::Caption => match current.as_mut() {
+                Some(ch) => {
+                    ch.push(p);
+                    seen_content = true;
                 }
-            }
+                None if after_part => outline.skipped_part_paragraphs += 1,
+                None => {
+                    outline.front.push(p);
+                    seen_content = true;
+                }
+            },
         }
     }
     if let Some(ch) = current.take() {
@@ -556,6 +642,7 @@ fn level_label(level: u8, from_text: bool) -> String {
 
 struct Analysis {
     paragraphs: Vec<Paragraph>,
+    images: Vec<ImportedImage>,
     dropped: Dropped,
     core_title: Option<String>,
     from_text: bool,
@@ -584,6 +671,7 @@ fn analyse_document(doc: read::Document, options: Option<&DocxOptions>) -> Analy
     effective.heading_roles.retain(|l, _| present.contains(l));
     Analysis {
         paragraphs,
+        images: doc.images,
         dropped: doc.dropped,
         core_title: doc.title,
         from_text,
@@ -605,6 +693,7 @@ pub(crate) fn file_stem(path: &Path) -> String {
 fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
     let options = &analysis.options;
     let outline = build_outline(&analysis.paragraphs, options);
+    let subs = sub_levels(options, &analysis.paragraphs);
 
     let book_title = outline
         .book_title
@@ -647,7 +736,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
                 }
             });
             let scene = Scene::new(chapter.id, title, n as i32)
-                .with_html(scene_html(&scene_build.paragraphs));
+                .with_html(scene_html(&scene_build.paragraphs, &subs));
             chapter_words += scene_build
                 .paragraphs
                 .iter()
@@ -693,6 +782,20 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
     }
     levels.sort_by_key(|l| l.level);
 
+    // Only the images and notes that made it into a scene.
+    let images: Vec<ImportedImage> = analysis
+        .images
+        .iter()
+        .filter(|image| {
+            let src = format!("asset:{}", image.id);
+            scenes.iter().any(|s| s.html.contains(&src))
+        })
+        .cloned()
+        .collect();
+    let note_count = scenes
+        .iter()
+        .map(|s| s.html.matches("<arnora-note>").count() as u32)
+        .sum();
     let preview = DocxPreview {
         book_title,
         part_count: summaries.iter().filter(|c| c.is_part).count() as u32,
@@ -709,6 +812,8 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         single_blank_runs: outline.single_blank_runs,
         multi_blank_runs: outline.multi_blank_runs,
         dropped: analysis.dropped,
+        image_count: images.len() as u32,
+        note_count,
         skipped_documents: Vec::new(),
         options: options.clone(),
     };
@@ -717,6 +822,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         source_kind: SourceKind::Docx,
         chapters,
         scenes,
+        images,
         preview,
     }
 }
@@ -757,7 +863,18 @@ pub fn parse_markdown_manuscript_text(
     name: &str,
     options: Option<&DocxOptions>,
 ) -> ParsedDocx {
-    let md = markdown::read_markdown(text);
+    parse_markdown_manuscript_in(text, name, options, None)
+}
+
+/// [`parse_markdown_manuscript_text`] with images read from `base`, the
+/// manuscript's folder.
+pub fn parse_markdown_manuscript_in(
+    text: &str,
+    name: &str,
+    options: Option<&DocxOptions>,
+    base: Option<&Path>,
+) -> ParsedDocx {
+    let md = markdown::read_markdown_in(text, base);
     let analysis = analyse_document(md.document, options);
     let mut parsed = assemble(&analysis, name.to_string());
     parsed.source_kind = SourceKind::Markdown;
@@ -783,10 +900,11 @@ pub fn parse_manuscript<P: AsRef<Path>>(
         return parse_docx(path, options);
     }
     let text = std::fs::read_to_string(path)?;
-    Ok(parse_markdown_manuscript_text(
+    Ok(parse_markdown_manuscript_in(
         &text,
         &file_stem(path),
         options,
+        path.parent(),
     ))
 }
 

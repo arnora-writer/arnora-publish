@@ -28,6 +28,15 @@ manuscript starts a new book from it. With a book open, dropping its manuscript 
   `⁂`, or, if you turn it on in the preview, one or more empty lines.
 - In Scrivener, the binder's folders become chapters and the documents inside them
   become scenes. A folder of folders becomes a part.
+- Pictures, footnotes and endnotes come through. A picture needs to be a PNG or JPEG
+  (other kinds are counted as left out in the preview). In Word, a paragraph styled
+  **Caption** right after a picture becomes its caption, and the picture's alt text is
+  kept for the ebook. In Markdown, write `![alt text](picture.png "Caption")`, with the
+  picture beside the manuscript or in a folder next to it, and footnotes as `[^1]` with
+  a `[^1]: Note text` line anywhere in the file. Scrivener footnotes aren't read yet.
+- Headings below your chapter level (Heading 3 and down in Word, `###` in Markdown)
+  become subheadings. Block quotes and bulleted or numbered lists keep their shape;
+  a list inside a list is flattened to one level.
 
 ## 2. Add editions
 
@@ -62,7 +71,7 @@ The sections on the left:
   Type their text plainly: a blank line between paragraphs, `*italic*` and `**bold**`.
 - **Design**: the preset and any changes to it: fonts, chapter openings, drop caps,
   scene-break ornament. Stargazer, Moonfish and Bitterling are novels in three styles;
-  **Sunfish** is large print (16pt, ragged right, no hyphenation), **Minnow** is
+  **Grayling** is for nonfiction, **Sunfish** is large print (16pt, ragged right, no hyphenation), **Minnow** is
   compact for 5 × 8 and other small trims, and **Lyretail** is for poetry. Under
   **Kind of book** you can turn the same switches on for any preset:
   - **Poetry** sets every line as you typed it: no justification, no indents, and a
@@ -76,6 +85,10 @@ The sections on the left:
     line ends.
   - **Large print** makes preflight warn when the body text is under 16pt.
   - **Compact margins** starts from margins nearer the platform's minimums.
+  - **Notes** prints footnotes at the foot of the page, or gathers them under
+    "Notes" at the end of each chapter. Numbers start again in each chapter. The
+    ebook always links each number to a list at the end of its chapter, with a link
+    back.
 - **Page**: trim size, paper, margins and text flow. The defaults already meet the
   platform's minimums; preflight tells you if a change goes below them.
 
@@ -87,7 +100,10 @@ shows it.
 **Preflight** lists anything a platform would reject (errors) or that you should look
 at (warnings): page counts out of range, margins below the minimum, a heading alone at
 the bottom of a page, a missing font, a cover the store won't take. Errors block the
-export; warnings don't.
+export; warnings don't. For pictures it warns when one prints below 300 pixels per
+inch at its size on the page, and, for a platform that prints only black and white,
+when a picture has colour (it will print in grey; convert it yourself to check how it
+looks).
 
 Problems on a particular page are also marked on that page in the print preview, with
 a line at the spot. Click a page number in the preflight list, or a marker, to see the

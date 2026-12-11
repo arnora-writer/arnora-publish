@@ -319,3 +319,74 @@ fn test_rtf_to_html_honours_declared_codepages() {
 fn test_html_escape() {
     assert_eq!(html_escape("a & b < c > d"), "a &amp; b &lt; c &gt; d");
 }
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[test]
+fn pictures_go_to_the_resolver() {
+    let png = crate::test_images::png(4, 4, (1, 2, 3));
+    let rtf = format!(
+        "{{\\rtf1 Before.\\par {{\\*\\shppict{{\\pict{{\\*\\picprop}}\\picscalex50\\picw100\\pich100\\picwgoal2880\\pichgoal2880\\pngblip{{\\*\\blipuid 0123456789abcdef0123456789abcdef}}\n{}}}}}{{\\nonshppict{{\\pict\\wmetafile8 00ff}}}}After.\\par {{{{\\NeXTGraphic Pasted Graphic.png \\width5760 \\height2880 \\appleattachmentpadding0}}\u{AC}}}{{\\pict\\wmetafile8 0102}}}}",
+        hex(&png)
+    );
+    let mut seen = Vec::new();
+    let html = rtf_to_html_with_pictures(&rtf, &mut |picture| {
+        seen.push(picture);
+        Some(format!("<figure>{}</figure>", seen.len()))
+    });
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(
+        seen[0],
+        RtfPicture::Data {
+            bytes: png,
+            width_in: Some(1.0)
+        }
+    );
+    assert_eq!(
+        seen[1],
+        RtfPicture::File {
+            name: "Pasted Graphic.png".into(),
+            width_in: Some(4.0)
+        }
+    );
+    assert_eq!(
+        html,
+        "<p>Before.</p><figure>1</figure><p>After.</p><figure>2</figure>"
+    );
+    // Without a resolver the pictures are simply left out.
+    assert_eq!(rtf_to_html(&rtf), "<p>Before.</p><p>After.</p>");
+}
+
+#[test]
+fn a_picture_in_a_quote_closes_the_quote() {
+    let rtf = r"{\rtf1\li1440 Quoted.\par {\pict\jpegblip ffd8ff00}\pard Plain.\par}";
+    let html = rtf_to_html_with_pictures(rtf, &mut |_| Some("<figure></figure>".into()));
+    assert_eq!(
+        html,
+        "<blockquote><p>Quoted.</p></blockquote><figure></figure><p>Plain.</p>"
+    );
+}
+
+#[test]
+fn picture_groups_without_usable_data_are_none() {
+    assert_eq!(
+        parse_picture(RtfSkippedGroup::Other, "\\pict\\pngblip 89504e47"),
+        None
+    );
+    assert_eq!(
+        parse_picture(RtfSkippedGroup::Picture, "\\pict\\wmetafile8 0011"),
+        None
+    );
+    assert_eq!(
+        parse_picture(RtfSkippedGroup::Picture, "\\pict\\pngblip 0011"),
+        None
+    );
+    assert_eq!(parse_picture(RtfSkippedGroup::Picture, "no picture"), None);
+    assert_eq!(
+        parse_picture(RtfSkippedGroup::Attachment, "\\NeXTGraphic  "),
+        None
+    );
+    assert_eq!(control_param("\\width", "width"), None);
+}

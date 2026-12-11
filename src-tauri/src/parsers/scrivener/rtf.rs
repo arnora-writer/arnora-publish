@@ -2,8 +2,10 @@
 //!
 //! Ported from Kindling's Scrivener importer (`parsers/scrivener.rs`, MIT); see
 //! NOTICE.md. Paragraphs, bold, italic, underline, soft line breaks and indented
-//! blocks (as `<blockquote>`) carry over; font tables, images, headers and other
-//! non-prose groups are skipped.
+//! blocks (as `<blockquote>`) carry over; font tables, headers and other
+//! non-prose groups are skipped. Arnora Publish: pictures (`\pict` PNG and
+//! JPEG data, and Mac attachments named by `\NeXTGraphic`) are handed to a
+//! resolver, which stores them and gives back the figure to write.
 
 use encoding_rs::{
     Encoding, BIG5, EUC_JP, EUC_KR, GB18030, GBK, IBM866, ISO_8859_10, ISO_8859_13, ISO_8859_14,
@@ -263,7 +265,105 @@ enum RtfSkippedGroup {
     /// Cocoa's `\NeXTGraphic` image/file attachment. The outer group then
     /// holds a U+00AC placeholder character that is not prose either.
     Attachment,
+    /// `\pict`, or the `\shppict` group around one.
+    Picture,
+    /// `\nonshppict`: the same picture again, for older readers.
     Other,
+}
+
+/// A picture found in the RTF.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RtfPicture {
+    /// Image data written into the RTF, with the width it's shown at.
+    Data {
+        bytes: Vec<u8>,
+        width_in: Option<f32>,
+    },
+    /// A file beside `content.rtf` (Scrivener for Mac).
+    File { name: String, width_in: Option<f32> },
+}
+
+/// The figure HTML for a picture: `<figure><img src="asset:…" …></figure>`,
+/// or `None` to leave it out.
+pub type PictureResolver<'a> = dyn FnMut(RtfPicture) -> Option<String> + 'a;
+
+/// The numeric parameter of the first `\word` in `text`.
+fn control_param(text: &str, word: &str) -> Option<i64> {
+    let needle = format!("\\{word}");
+    let mut rest = text;
+    while let Some(at) = rest.find(&needle) {
+        let after = &rest[at + needle.len()..];
+        let digits: String = after
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '-')
+            .collect();
+        if !digits.is_empty() {
+            return digits.parse().ok();
+        }
+        rest = after;
+    }
+    None
+}
+
+/// A captured picture group as a picture: PNG or JPEG `\pict` data, or a
+/// `\NeXTGraphic` file name. `None` for anything else.
+fn parse_picture(group: RtfSkippedGroup, text: &str) -> Option<RtfPicture> {
+    match group {
+        RtfSkippedGroup::Attachment => {
+            let rest = text.split_once("\\NeXTGraphic")?.1.trim_start();
+            let name = rest.split(" \\").next()?.split('\\').next()?.trim();
+            let width_in = control_param(rest, "width")
+                .filter(|w| *w > 0)
+                .map(|w| w as f32 / 1440.0);
+            (!name.is_empty()).then(|| RtfPicture::File {
+                name: name.to_string(),
+                width_in,
+            })
+        }
+        RtfSkippedGroup::Picture => {
+            let at = text.find("\\pict")?;
+            let pict = &text[at..];
+            if !pict.contains("\\pngblip") && !pict.contains("\\jpegblip") {
+                return None;
+            }
+            // Hex digits outside control words are the picture's bytes.
+            let mut hex = Vec::new();
+            let mut chars = pict.chars().peekable();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => {
+                        while chars.peek().is_some_and(|c| c.is_ascii_alphabetic()) {
+                            chars.next();
+                        }
+                        while chars
+                            .peek()
+                            .is_some_and(|c| c.is_ascii_digit() || *c == '-')
+                        {
+                            chars.next();
+                        }
+                    }
+                    c if c.is_ascii_hexdigit() => hex.push(c as u8),
+                    _ => {}
+                }
+            }
+            // Word puts a `\\blipuid` (more hex) before the data: start at
+            // the PNG or JPEG signature.
+            let hex = String::from_utf8_lossy(&hex).to_ascii_lowercase();
+            let start = hex
+                .find("89504e470d0a1a0a")
+                .or_else(|| hex.find("ffd8ff"))?;
+            let bytes: Vec<u8> = hex.as_bytes()[start..]
+                .chunks_exact(2)
+                .filter_map(|pair| u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok())
+                .collect();
+            let scale = control_param(pict, "picscalex").unwrap_or(100) as f32 / 100.0;
+            let width_in = control_param(pict, "picwgoal")
+                .filter(|w| *w > 0)
+                .map(|w| w as f32 * scale / 1440.0);
+            (!bytes.is_empty()).then_some(RtfPicture::Data { bytes, width_in })
+        }
+        RtfSkippedGroup::Other => None,
+    }
 }
 
 /// Whether the group opened just before `chars` is a destination whose
@@ -274,11 +374,22 @@ fn skipped_rtf_destination(chars: &RtfChars<'_>) -> Option<RtfSkippedGroup> {
         return None;
     }
     if peek.peek() == Some(&'*') {
+        peek.next();
+        if peek.next() == Some('\\') {
+            if let Some(RtfControl::Word(word, _)) = read_rtf_control(&mut peek) {
+                if word == "shppict" {
+                    return Some(RtfSkippedGroup::Picture);
+                }
+            }
+        }
         return Some(RtfSkippedGroup::Other);
     }
     match read_rtf_control(&mut peek) {
         Some(RtfControl::Word(word, _)) if word == "NeXTGraphic" => {
             Some(RtfSkippedGroup::Attachment)
+        }
+        Some(RtfControl::Word(word, _)) if word == "pict" || word == "shppict" => {
+            Some(RtfSkippedGroup::Picture)
         }
         Some(RtfControl::Word(word, _)) if RTF_SKIPPED_DESTINATIONS.contains(&word.as_str()) => {
             Some(RtfSkippedGroup::Other)
@@ -414,6 +525,16 @@ impl RtfHtmlWriter {
         }
     }
 
+    /// A figure between paragraphs (outside any quote).
+    fn figure(&mut self, html: &str) {
+        self.end_paragraph();
+        if self.blockquote_active {
+            self.html.push_str("</blockquote>");
+            self.blockquote_active = false;
+        }
+        self.html.push_str(html);
+    }
+
     fn finish(mut self) -> String {
         self.end_paragraph();
         if self.blockquote_active {
@@ -444,7 +565,15 @@ fn decode_rtf_unicode(param: i32, high_surrogate: &mut Option<u32>) -> Option<ch
 /// Each text run is self-contained with its own formatting tags, so changes
 /// to bold/italic/underline mid-paragraph produce correct HTML.
 pub fn rtf_to_html(rtf: &str) -> String {
+    rtf_to_html_with_pictures(rtf, &mut |_| None)
+}
+
+/// [`rtf_to_html`], with each picture handed to `resolve`, which stores it
+/// and returns the figure HTML to write in its place.
+pub fn rtf_to_html_with_pictures(rtf: &str, resolve: &mut PictureResolver) -> String {
     let mut out = RtfHtmlWriter::default();
+    // The raw text of a picture group being skipped.
+    let mut captured = String::new();
     let mut fmt = RtfCharFormat::default();
     let mut group_stack: Vec<RtfCharFormat> = Vec::new();
     let mut skip_depth: u32 = 0;
@@ -460,23 +589,47 @@ pub fn rtf_to_html(rtf: &str) -> String {
 
     while let Some(c) = chars.next() {
         if skip_depth > 0 {
+            let capture = skipped_group != RtfSkippedGroup::Other;
             match c {
                 '{' => skip_depth += 1,
                 '}' => {
                     skip_depth -= 1;
-                    if skip_depth == 0 && skipped_group == RtfSkippedGroup::Attachment {
-                        out.after_attachment = true;
+                    if skip_depth == 0 {
+                        if skipped_group == RtfSkippedGroup::Attachment {
+                            out.after_attachment = true;
+                        }
+                        if let Some(picture) =
+                            parse_picture(skipped_group, &std::mem::take(&mut captured))
+                        {
+                            if let Some(html) = resolve(picture) {
+                                out.figure(&html);
+                            }
+                        }
                     }
                 }
                 // Consume escapes whole so `\{`, `\}` and `\bin` data cannot
                 // unbalance the brace count.
-                '\\' => {
-                    if let Some(RtfControl::Word(word, param)) = read_rtf_control(&mut chars) {
+                '\\' => match read_rtf_control(&mut chars) {
+                    Some(RtfControl::Word(word, param)) => {
                         if word == "bin" {
                             skip_rtf_binary(&mut chars, param);
+                        } else if capture {
+                            captured.push('\\');
+                            captured.push_str(&word);
+                            if let Some(p) = param {
+                                captured.push_str(&p.to_string());
+                            }
+                            captured.push(' ');
                         }
                     }
-                }
+                    Some(RtfControl::Symbol(sym)) if capture => {
+                        captured.push('\\');
+                        captured.push(sym);
+                    }
+                    _ => {}
+                },
+                '\r' | '\n' => {}
+                _ if capture => captured.push(c),
                 _ => {}
             }
             continue;
@@ -491,6 +644,7 @@ pub fn rtf_to_html(rtf: &str) -> String {
                 if let Some(group) = skipped_rtf_destination(&chars) {
                     skip_depth = 1;
                     skipped_group = group;
+                    captured.clear();
                 } else {
                     group_stack.push(fmt);
                 }
