@@ -99,6 +99,11 @@ phase added the EPUB 2 `<guide>` that Google Play Books reads for its sample sta
 - Spine width follows the page count, so the cover updates when the interior changes.
 - Sample covers for every print platform in `/mnt/project-files/arnora-publish/phase8/`.
 
+**Status:** built (2026-12-11). The preview always shows the guides (they never reach
+the exported PDF), rather than a toggle. Preflight checks resolution, crop, CMYK, spine
+text, an estimated spine and whether the back text fits; a missing front image is an
+error. Text inside the safe area is kept by layout rather than checked.
+
 **Effort:** 4–5 days. **Depends on:** nothing (cover spec is already in place).
 **Open point:** front art is an image the author supplies; the app doesn't design
 covers or place title text on the front, since most authors' front art already has it.

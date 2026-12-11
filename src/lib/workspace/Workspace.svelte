@@ -10,6 +10,8 @@
   import ExportAllDialog from "./ExportAllDialog.svelte";
   import "./workspace.css";
   import type {
+    CoverPreview,
+    CoverReport,
     CoverSpecReport,
     Edition,
     EditionKind,
@@ -38,6 +40,8 @@
   import MatterSection from "./MatterSection.svelte";
   import DesignSection from "./DesignSection.svelte";
   import PageSection from "./PageSection.svelte";
+  import CoverSection from "./CoverSection.svelte";
+  import CoverPreviewPane from "./CoverPreviewPane.svelte";
   import PrintPreviewPane from "./PrintPreviewPane.svelte";
   import EbookPreviewPane from "./EbookPreviewPane.svelte";
   import PreflightPanel from "./PreflightPanel.svelte";
@@ -64,12 +68,13 @@
     });
   });
 
-  type SectionId = "setup" | "matter" | "design" | "page";
+  type SectionId = "setup" | "matter" | "design" | "page" | "cover";
   const SECTIONS: { id: SectionId; label: string; description: string; printOnly?: boolean }[] = [
     { id: "setup", label: "Book setup", description: "Pen name, title, series, ISBN" },
     { id: "matter", label: "Matter", description: "Front and back pages, in order" },
     { id: "design", label: "Design", description: "Preset, fonts, chapter openers" },
     { id: "page", label: "Page", description: "Trim, paper, margins, text flow", printOnly: true },
+    { id: "cover", label: "Cover", description: "Wraparound print cover", printOnly: true },
   ];
 
   let loading = $state(true);
@@ -90,6 +95,9 @@
   let epubReport = $state<EpubReport | null>(null);
   let ebookPreflight = $state<PreflightIssue[]>([]);
   let coverReport = $state<CoverSpecReport | null>(null);
+  let coverPreview = $state<CoverPreview | null>(null);
+  let coverError = $state<string | null>(null);
+  let coverSaved = $state<CoverReport | null>(null);
   let allReport = $state<ExportAllReport | null>(null);
   let showAll = $state(false);
   let confirmDelete = $state(false);
@@ -99,6 +107,8 @@
   const print = $derived(edition ? isPrint(edition.kind) : false);
   const sections = $derived(SECTIONS.filter((s) => print || !s.printOnly));
   const activeSection = $derived(sections.find((s) => s.id === section) ?? sections[0]);
+  // The Cover section previews and exports the cover instead of the interior.
+  const coverMode = $derived(print && activeSection.id === "cover");
 
   function fail(text: string) {
     message = { tone: "error", text };
@@ -164,6 +174,7 @@
     report = null;
     epubReport = null;
     coverReport = null;
+    coverSaved = null;
     editions = editions.map((e) => (e.id === id ? { ...e, ...patch } : e));
     saveEdition(id);
   }
@@ -176,6 +187,9 @@
     report = null;
     epubReport = null;
     coverReport = null;
+    coverSaved = null;
+    coverPreview = null;
+    coverError = null;
     ebookPreflight = [];
     facts = null;
     previewError = null;
@@ -272,6 +286,25 @@
     }
   }
 
+  async function exportCover() {
+    if (!edition) return;
+    saveEdition.flush();
+    message = null;
+    try {
+      const path = await save({
+        defaultPath: fileName(edition, "pdf", " - Cover"),
+        filters: [{ name: "PDF", extensions: ["pdf"] }],
+      });
+      if (!path) return;
+      exporting = true;
+      coverSaved = await publishApi.exportCover(edition.id, path);
+    } catch (error) {
+      fail(`Couldn't export the cover: ${error}`);
+    } finally {
+      exporting = false;
+    }
+  }
+
   async function exportEpub() {
     if (!edition) return;
     saveEdition.flush();
@@ -329,9 +362,14 @@
 
   // Live preflight follows the preview; after an export, what it reported.
   const issues = $derived(
-    print ? (facts?.preflight ?? report?.preflight ?? []) : ebookIssues(ebookPreflight, epubReport)
+    coverMode
+      ? (coverPreview?.preflight ?? [])
+      : print
+        ? (facts?.preflight ?? report?.preflight ?? [])
+        : ebookIssues(ebookPreflight, epubReport)
   );
   const blocking = $derived(errorCount(print ? (facts?.preflight ?? []) : ebookPreflight));
+  const coverBlocking = $derived(errorCount(coverPreview?.preflight ?? []));
   const savedPath = $derived(print ? report?.path : epubReport?.path);
 </script>
 
@@ -517,6 +555,8 @@
               preview={facts}
               onChange={change}
             />
+          {:else if activeSection.id === "cover"}
+            <CoverSection {edition} onChange={change} onError={fail} />
           {/if}
         {/key}
       </section>
@@ -524,7 +564,11 @@
       <section class="pw-preview" aria-label="Preview">
         <header class="pw-preview-head">
           <span class="pw-label">Preview</span>
-          {#if print}
+          {#if coverMode}
+            <span class="pw-meta">
+              {#if coverPreview}{coverSummary(coverPreview.spec)}{/if}
+            </span>
+          {:else if print}
             <span class="pw-meta">
               {#if facts}{facts.trimWidthIn} × {facts.trimHeightIn} in{facts.bleed
                   ? " with bleed"
@@ -532,7 +576,16 @@
             </span>
           {/if}
         </header>
-        {#if print}
+        {#if coverMode}
+          <CoverPreviewPane
+            editionId={edition.id}
+            {revision}
+            onPreview={(p, e) => {
+              coverPreview = p;
+              coverError = e;
+            }}
+          />
+        {:else if print}
           <PrintPreviewPane
             editionId={edition.id}
             {revision}
@@ -553,13 +606,19 @@
         {/if}
 
         <footer class="pw-report">
-          {#if !previewError}
-            <PreflightPanel {issues} checking={print && !facts} />
+          {#if coverMode ? !coverError : !previewError}
+            <PreflightPanel {issues} checking={coverMode ? !coverPreview : print && !facts} />
           {/if}
-          {#if print && facts?.cover}
+          {#if print && !coverMode && facts?.cover}
             <p class="ws-help pw-check" data-testid="cover-summary">
               {coverSummary(facts.cover)}.
             </p>
+          {/if}
+          {#if coverMode && coverSaved}
+            <div class="pw-done" role="status">
+              <span>Saved the cover to <code>{coverSaved.path}</code></span>
+              <Button variant="ghost" onclick={() => reveal(coverSaved!.path)}>Show file</Button>
+            </div>
           {/if}
           {#if print && coverReport}
             <div class="pw-done" role="status">
@@ -605,7 +664,17 @@
             {/if}
           {/if}
           <div class="pw-export">
-            {#if print}
+            {#if coverMode}
+              <Button
+                busy={exporting}
+                disabled={!!coverError || !coverPreview || coverBlocking > 0}
+                onclick={exportCover}>{exporting ? "Exporting…" : "Export cover"}</Button
+              >
+              {#if coverError}<span class="ws-help">Fix the preview error first.</span>
+              {:else if coverBlocking}<span class="ws-help"
+                  >Fix the {coverBlocking === 1 ? "cover error" : `${coverBlocking} cover errors`} first.</span
+                >{/if}
+            {:else if print}
               <Button busy={exporting} disabled={!!previewError || blocking > 0} onclick={exportPdf}
                 >{exporting ? "Exporting…" : "Export print PDF"}</Button
               >

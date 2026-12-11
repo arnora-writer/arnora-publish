@@ -134,6 +134,20 @@ const handlers: Record<string, Handler> = {
     passes: 1,
     preflight: [],
   }),
+  preview_cover: () => ({
+    dataUrl: "data:image/png;base64,AAAA",
+    widthPx: 1600,
+    heightPx: 1000,
+    spec: coverSpec(),
+    preflight: [
+      issue({
+        severity: "error",
+        code: "cover-front-missing",
+        message: "Choose the front cover art.",
+      }),
+    ],
+  }),
+  export_cover: ({ path }) => ({ path, spec: coverSpec(), preflight: [] }),
   export_cover_spec: ({ path }) => ({
     pdfPath: path,
     markdownPath: String(path).replace(/\.pdf$/, ".md"),
@@ -1036,5 +1050,126 @@ describe("Workspace: export all and settings", { timeout: 20000 }, () => {
     app.requestWorkspace({ kind: "update", path: "/m/new.docx" });
     await screen.findByText("not read");
     expect(lastOf(called("preview_manuscript_update"))![1].sourcePath).toBe("/m/new.docx");
+  });
+});
+
+describe("Workspace: cover builder", { timeout: 20000 }, () => {
+  it("edits the cover art, back text, colours and spine", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await mount();
+    const saved = () => lastOf(called("update_edition"))![1].edition as Edition;
+    const flush = async () => {
+      await vi.advanceTimersByTimeAsync(600);
+    };
+    await openSection(/^Cover/);
+    expect(await screen.findByTestId("cover-preview")).toBeTruthy();
+    expect(called("preview_cover")[0][1]).toEqual({ editionId: "ed-1", widthPx: 1600 });
+    expect(screen.getByText("Choose the front cover art.")).toBeTruthy();
+    expect(screen.getByText("Fix the cover error first.")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Export cover" }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    expect(screen.getByText(/^Full cover/)).toBeTruthy();
+
+    vi.mocked(open).mockResolvedValueOnce("/art/front.png");
+    await fireEvent.click(screen.getByRole("button", { name: "Choose front art…" }));
+    await screen.findByText("front.png");
+    await flush();
+    expect(saved().settings.cover?.front_image_path).toBe("/art/front.png");
+    vi.mocked(open).mockResolvedValueOnce("/art/me.jpg");
+    await fireEvent.click(screen.getByRole("button", { name: "Choose photo…" }));
+    await screen.findByText("me.jpg");
+    await fireEvent.click(screen.getByRole("button", { name: "Remove author photo" }));
+    await flush();
+    expect(saved().settings.cover?.author_photo_path).toBeNull();
+    expect(saved().settings.cover?.front_image_path).toBe("/art/front.png");
+
+    vi.mocked(open).mockRejectedValueOnce("no dialog");
+    await fireEvent.click(screen.getByRole("button", { name: "Choose logo…" }));
+    await screen.findByText(/Couldn't choose the spine logo: no dialog/);
+    vi.mocked(open).mockResolvedValueOnce(null);
+    await fireEvent.click(screen.getByRole("button", { name: "Choose back art…" }));
+
+    await fireEvent.input(screen.getByLabelText("Back cover text"), {
+      target: { value: "A tagline.\n\nThe rest." },
+    });
+    await fireEvent.input(screen.getByLabelText("Background colour"), {
+      target: { value: "#12" },
+    });
+    expect(screen.getByText("Use a colour like #22262e.")).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText("Text colour"), { target: { value: "red" } });
+    expect(screen.getByText("Use a colour like #f5f1ea.")).toBeTruthy();
+    await flush();
+    expect(saved().settings.cover).toMatchObject({
+      blurb: "A tagline.\n\nThe rest.",
+      background: "#22262e",
+      text_colour: "#f5f1ea",
+    });
+    await fireEvent.input(screen.getByLabelText("Background colour"), {
+      target: { value: " #123456 " },
+    });
+    await fireEvent.input(screen.getByLabelText("Text colour"), { target: { value: "#fff" } });
+    await fireEvent.input(screen.getByLabelText("Spine title"), { target: { value: "Ledger" } });
+    await fireEvent.input(screen.getByLabelText("Spine author"), { target: { value: " " } });
+    await flush();
+    expect(saved().settings.cover).toMatchObject({
+      background: "#123456",
+      text_colour: "#fff",
+      spine_title: "Ledger",
+      spine_author: null,
+    });
+    await fireEvent.click(screen.getByLabelText("Put the title and author on the spine"));
+    await flush();
+    expect(saved().settings.cover?.spine_text).toBe(false);
+    expect(screen.queryByLabelText("Spine title")).toBeNull();
+    expect(called("preview_cover").length).toBeGreaterThan(1);
+  });
+
+  it("exports the cover and reveals it", async () => {
+    overrides.preview_cover = () => ({
+      dataUrl: "data:image/png;base64,AAAA",
+      widthPx: 1600,
+      heightPx: 1000,
+      spec: coverSpec(),
+      preflight: [],
+    });
+    vi.mocked(save).mockReset();
+    vi.mocked(save)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("/books/wrap.pdf")
+      .mockResolvedValueOnce("/books/again.pdf");
+    await mount();
+    await openSection(/^Cover/);
+    await screen.findByTestId("cover-preview");
+    const button = screen.getByRole("button", { name: "Export cover" }) as HTMLButtonElement;
+    await waitFor(() => expect(button.disabled).toBe(false));
+    await fireEvent.click(button);
+    expect(called("export_cover")).toHaveLength(0);
+    expect(vi.mocked(save).mock.calls[0][0]).toMatchObject({
+      defaultPath: "The Lantern Ledger - KDP Paperback - Cover.pdf",
+    });
+    await fireEvent.click(button);
+    await screen.findByText("/books/wrap.pdf");
+    expect(called("export_cover")[0][1]).toEqual({ editionId: "ed-1", path: "/books/wrap.pdf" });
+    vi.mocked(revealItemInDir).mockResolvedValueOnce(undefined);
+    await fireEvent.click(screen.getByRole("button", { name: "Show file" }));
+    expect(vi.mocked(revealItemInDir)).toHaveBeenLastCalledWith("/books/wrap.pdf");
+
+    overrides.export_cover = () => {
+      throw "the front art is gone";
+    };
+    await fireEvent.click(button);
+    await screen.findByText(/Couldn't export the cover: the front art is gone/);
+  });
+
+  it("shows a cover preview error", async () => {
+    overrides.preview_cover = () => {
+      throw "no layout";
+    };
+    await mount();
+    await openSection(/^Cover/);
+    await screen.findByText("The cover preview couldn't load");
+    expect(screen.getByText("Fix the preview error first.")).toBeTruthy();
+    expect(screen.queryByTestId("preflight")).toBeNull();
   });
 });

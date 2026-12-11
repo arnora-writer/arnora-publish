@@ -6,6 +6,7 @@
 import type {
   AlsoByEntry,
   CoverSpec,
+  CoverSettings,
   EbookSettings,
   Edition,
   EditionKind,
@@ -508,6 +509,29 @@ export function storeInfo(store: Store | undefined): StoreInfo {
 /** An edition's ebook settings, with defaults for rows saved before Phase 4. */
 export function ebookSettings(edition: Edition): EbookSettings {
   return { ...DEFAULT_EBOOK, ...(edition.settings.ebook ?? {}) };
+}
+
+/** Matches the Rust `CoverSettings` default. */
+export const DEFAULT_COVER: CoverSettings = {
+  front_image_path: null,
+  back_image_path: null,
+  background: "#22262e",
+  text_colour: "#f5f1ea",
+  blurb: "",
+  spine_text: true,
+  spine_title: null,
+  spine_author: null,
+  spine_logo_path: null,
+  author_photo_path: null,
+};
+
+export function coverSettings(edition: Edition): CoverSettings {
+  return { ...DEFAULT_COVER, ...(edition.settings.cover ?? {}) };
+}
+
+/** A colour the cover accepts: `#rgb` or `#rrggbb`. */
+export function isCoverColour(value: string): boolean {
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(value.trim());
 }
 
 /** One subject per line; blank lines dropped. */

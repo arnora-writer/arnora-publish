@@ -110,6 +110,14 @@ pub fn preview_with(
     summarize(&layout, inputs, rendered)
 }
 
+/// The cover spec and the interior's preflight error count for an edition,
+/// reusing the preview's layout when nothing changed (the cover builder).
+pub fn cover_facts(inputs: &PrintInputs) -> Result<(CoverSpec, usize), String> {
+    let layout = cached_layout(&LAST, inputs)?;
+    let errors = super::preflight::error_count(&preflight_for(&layout, inputs)?);
+    Ok((cover_spec::for_layout(&layout, inputs)?, errors))
+}
+
 /// Lay out (or reuse) an edition and render the 1-based `pages` asked for.
 /// No pages asked for returns just the layout facts.
 pub fn preview(

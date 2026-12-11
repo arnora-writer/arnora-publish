@@ -80,6 +80,9 @@ export; warnings don't.
   a Markdown sheet and a full-size PDF template to place your art on. Where a platform
   doesn't publish its spine formula, the sheet says the spine is an estimate: check it
   against the platform's own cover template.
+- **Export cover** (in the **Cover** section of a print edition) writes the whole
+  wraparound cover as one PDF: back, spine and front with bleed, at the platform's exact
+  size for this page count. See below.
 - **Export EPUB** writes the ebook and, if [EPUBCheck](https://www.w3.org/publishing/epubcheck/)
   is installed, checks it the same way the stores do. Print page numbers are worked out
   from the print edition's layout when you export, so the export takes a little longer
@@ -87,11 +90,33 @@ export; warnings don't.
   marked at the next one.
 
 **Export all…** at the top (or **File > Export All…**) writes every edition into one folder: each print PDF with
-its cover spec, and each EPUB. An edition that preflight blocks is skipped and listed
+its cover spec (and its cover, once the edition has front art), and each EPUB. An edition that preflight blocks is skipped and listed
 with the reason; the others still export. Files from an earlier run with the same
 names are replaced.
 
 Always order a printed proof before you publish a print edition.
+
+### The print cover
+
+Each print edition has a **Cover** section. The app doesn't design covers: you bring the
+finished front (title and all) and it builds the rest around it.
+
+- **Front art** (needed): a JPEG or PNG that fills the front panel and its bleed. At 300
+  ppi a 6 × 9 in front with bleed is about 1838 × 2775 px. Preflight says if the art is
+  too small, the wrong shape (and so cropped), or CMYK.
+- **Back art** (optional): fills the back panel. Without it, the back and spine use the
+  **background colour**.
+- **Back cover text**: plain text. A blank line starts a new paragraph, and the first
+  paragraph is set larger, as a tagline. If it doesn't fit above the barcode area,
+  preflight says so and the cover won't export until you shorten it.
+- **Spine**: the title and author, read top to bottom, plus an optional small logo at the
+  foot. The text is left off when the book is too thin for the platform's spine text.
+- **Author photo** (optional): at the foot of the back, beside the barcode area.
+
+The barcode area stays blank. KDP prints its barcode there; for other platforms add
+yours before you upload. The preview marks the trim, the safe area and the barcode
+area; those guides aren't in the exported PDF. The spine width follows the page count,
+so export the cover again after the interior changes length.
 
 ## 5. Fix text and update the book
 

@@ -40,6 +40,27 @@ export interface EditionSettings {
   language?: string | null;
   /** Ebook-only settings; print editions ignore them. */
   ebook?: EbookSettings;
+  /** Print-only wraparound cover; ebooks ignore it. */
+  cover?: CoverSettings;
+}
+
+/** The wraparound print cover. Art paths are files on this computer. */
+export interface CoverSettings {
+  front_image_path: string | null;
+  back_image_path: string | null;
+  /** Back and spine colour, `#rrggbb`. */
+  background: string;
+  /** Back and spine text colour, `#rrggbb`. */
+  text_colour: string;
+  /** Back cover copy; a blank line starts a new paragraph. */
+  blurb: string;
+  spine_text: boolean;
+  /** `null` uses the edition's title. */
+  spine_title: string | null;
+  /** `null` uses the pen name. */
+  spine_author: string | null;
+  spine_logo_path: string | null;
+  author_photo_path: string | null;
 }
 
 export interface EbookSettings {
@@ -224,6 +245,23 @@ export interface CoverSpecReport {
   pdfPath: string;
   markdownPath: string;
   spec: CoverSpec;
+}
+
+export interface CoverPreview {
+  /** A PNG data URL of the whole cover, with trim, safe and barcode guides. */
+  dataUrl: string;
+  widthPx: number;
+  heightPx: number;
+  spec: CoverSpec;
+  /** Cover preflight, errors first; any error blocks the cover export. */
+  preflight: PreflightIssue[];
+}
+
+export interface CoverReport {
+  path: string;
+  spec: CoverSpec;
+  /** Warnings only: errors stop the export. */
+  preflight: PreflightIssue[];
 }
 
 export interface PrintPreview {

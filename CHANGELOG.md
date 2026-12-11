@@ -13,6 +13,11 @@
 - EPUBs can carry a print edition's page numbers (a page list, which Apple Books
   shows), and say which print ISBN they come from.
 - An optional Kobo sideload copy (`.kepub.epub`) beside the EPUB.
+- A cover builder: each print edition can export its whole wraparound cover as one PDF
+  (back, spine and front with bleed, at the platform's size for the page count) from
+  your front art, back art or colour, back cover text, spine title, logo and author
+  photo. The barcode area is left blank. Preflight checks art resolution, cropping,
+  colour mode, spine text and whether the back text fits. Export all includes covers.
 - EPUBs repeat their landmarks in an EPUB 2 guide, so stores and readers that still
   read it (Google Play Books for its sample) start at the first chapter.
 
