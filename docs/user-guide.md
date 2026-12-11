@@ -75,6 +75,15 @@ at (warnings): page counts out of range, margins below the minimum, a heading al
 the bottom of a page, a missing font, a cover the store won't take. Errors block the
 export; warnings don't.
 
+Problems on a particular page are also marked on that page in the print preview, with
+a line at the spot. Click a page number in the preflight list, or a marker, to see the
+problem; **Previous problem** and **Next problem** step through them, and the
+**All / Errors / Off** switch filters or hides the markers. A scene break that falls at
+the top of a page offers **Use an ornament for this break**, which turns on the
+ornament for that one break (with **Undo**). Other page problems, such as a chapter
+ending with a line alone, come from the text itself, so they are fixed in the source
+file and brought in with Update manuscript.
+
 - **Export print PDF** writes the interior PDF.
 - **Export cover spec** writes the full cover size, spine width and barcode position, as
   a Markdown sheet and a full-size PDF template to place your art on. Where a platform

@@ -21,6 +21,7 @@ import type {
   PenNameProfile,
   Placement,
   Preset,
+  PrintFlags,
   PrintPreview,
   PrintReport,
 } from "./types";
@@ -49,6 +50,10 @@ export const publishApi = {
     invoke<PenNameProfile>("update_pen_name_profile", { profile }),
   deletePenNameProfile: (profileId: string) =>
     invoke<void>("delete_pen_name_profile", { profileId }),
+
+  getPrintFlags: (bookId: string) => invoke<PrintFlags[]>("get_print_flags", { bookId }),
+  /** All-`null` overrides clear the row. */
+  setPrintFlags: (flags: PrintFlags) => invoke<void>("set_print_flags", { flags }),
 
   getBookIr: (bookId: string) => invoke<IrBook>("get_book_ir", { bookId }),
 

@@ -18,6 +18,7 @@ use typst::introspection::{Introspector, MetadataElem};
 use typst::layout::{Abs, Frame, FrameItem};
 use typst::utils::PicoStr;
 use typst::visualize::Paint;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,29 +37,56 @@ pub struct Issue {
     pub message: String,
     /// The 1-based page it's on, when it's about one page.
     pub page: Option<usize>,
+    /// How far down that page, from 0 (top of the trim) to 1 (bottom), when
+    /// the issue is about one spot on it.
+    pub at: Option<f32>,
+    /// A print flag that fixes it, when there is one.
+    pub fix: Option<Fix>,
+}
+
+/// A one-click fix the page review can offer for an issue.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Fix {
+    /// Turn on the ornament for the scene break before this scene.
+    Ornament {
+        #[serde(rename = "sceneId")]
+        scene_id: Uuid,
+    },
 }
 
 impl Issue {
-    fn error(code: &'static str, message: String) -> Self {
+    pub fn new(severity: Severity, code: &'static str, message: String) -> Self {
         Issue {
-            severity: Severity::Error,
+            severity,
             code,
             message,
             page: None,
+            at: None,
+            fix: None,
         }
     }
 
+    fn error(code: &'static str, message: String) -> Self {
+        Issue::new(Severity::Error, code, message)
+    }
+
     fn warning(code: &'static str, message: String) -> Self {
-        Issue {
-            severity: Severity::Warning,
-            code,
-            message,
-            page: None,
-        }
+        Issue::new(Severity::Warning, code, message)
     }
 
     fn on(mut self, page: usize) -> Self {
         self.page = Some(page);
+        self
+    }
+
+    fn at(mut self, fraction: f64) -> Self {
+        self.at = Some(fraction.clamp(0.0, 1.0) as f32);
+        self
+    }
+
+    fn with_fix(mut self, fix: Option<Fix>) -> Self {
+        self.fix = fix;
         self
     }
 }
@@ -210,6 +238,7 @@ pub fn check_print(layout: &Layout, edition: &Edition, platform: &Platform) -> V
         &markers(layout),
         Metrics {
             top_pt: s.margins_in.top as f64 * 72.0,
+            height_pt: s.trim_height_in as f64 * 72.0,
             pitch_pt: s.leading_pt as f64,
             body_pt: s.body_size_pt as f64,
         },
@@ -388,7 +417,7 @@ fn walk_text(frame: &Frame, f: &mut impl FnMut(&typst::text::TextItem)) {
 
 /// A preflight marker from the template: its info and where it landed.
 #[derive(Debug, Clone)]
-struct Marker {
+pub(crate) struct Marker {
     info: Dict,
     page: usize,
     /// Distance from the top of the trim, in points.
@@ -396,7 +425,7 @@ struct Marker {
 }
 
 impl Marker {
-    fn kind(&self) -> &str {
+    pub(crate) fn kind(&self) -> &str {
         match self.info.get("k") {
             Ok(Value::Str(s)) => s.as_str(),
             _ => "",
@@ -410,12 +439,19 @@ impl Marker {
         }
     }
 
+    pub(crate) fn uuid(&self, key: &str) -> Option<Uuid> {
+        match self.info.get(key) {
+            Ok(Value::Str(s)) => Uuid::parse_str(s.as_str()).ok(),
+            _ => None,
+        }
+    }
+
     fn flag(&self, key: &str) -> bool {
         matches!(self.info.get(key), Ok(Value::Bool(true)))
     }
 }
 
-fn markers(layout: &Layout) -> Vec<Marker> {
+pub(crate) fn markers(layout: &Layout) -> Vec<Marker> {
     let introspector = layout.document.introspector();
     let Some(label) = Label::new(PicoStr::intern("pf")) else {
         return Vec::new();
@@ -442,6 +478,8 @@ fn markers(layout: &Layout) -> Vec<Marker> {
 #[derive(Debug, Clone, Copy)]
 struct Metrics {
     top_pt: f64,
+    /// The trim height, for where on the page an issue sits.
+    height_pt: f64,
     pitch_pt: f64,
     body_pt: f64,
 }
@@ -451,6 +489,7 @@ struct Metrics {
 fn check_markers(marks: &[Marker], metrics: Metrics) -> Vec<Issue> {
     let Metrics {
         top_pt: top,
+        height_pt: height,
         pitch_pt: pitch,
         body_pt,
     } = metrics;
@@ -474,7 +513,8 @@ fn check_markers(marks: &[Marker], metrics: Metrics) -> Vec<Issue> {
                                     m.page, next.page
                                 ),
                             )
-                            .on(m.page),
+                            .on(m.page)
+                            .at(m.y / height),
                         );
                     }
                 }
@@ -491,7 +531,9 @@ fn check_markers(marks: &[Marker], metrics: Metrics) -> Vec<Issue> {
                                 m.page
                             ),
                         )
-                        .on(m.page),
+                        .on(m.page)
+                        .at(m.y / height)
+                        .with_fix(m.uuid("scene").map(|scene_id| Fix::Ornament { scene_id })),
                     );
                 }
             }
@@ -513,7 +555,8 @@ fn check_markers(marks: &[Marker], metrics: Metrics) -> Vec<Issue> {
                                 m.page
                             ),
                         )
-                        .on(m.page),
+                        .on(m.page)
+                        .at(m.y / height),
                     );
                 }
             }

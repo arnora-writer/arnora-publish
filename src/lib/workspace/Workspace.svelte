@@ -21,6 +21,7 @@
     PenNameProfile,
     PreflightIssue,
     Preset,
+    PrintFlags,
     PrintKind,
     PrintPreview,
     PrintReport,
@@ -28,6 +29,7 @@
   import { publishApi } from "./api";
   import {
     EDITION_KINDS,
+    applyFix,
     coverSummary,
     debounce,
     ebookIssues,
@@ -98,6 +100,8 @@
   let coverPreview = $state<CoverPreview | null>(null);
   let coverError = $state<string | null>(null);
   let coverSaved = $state<CoverReport | null>(null);
+  let pageFocus = $state<{ issue: PreflightIssue } | null>(null);
+  let undoFlags = $state<PrintFlags | null>(null);
   let allReport = $state<ExportAllReport | null>(null);
   let showAll = $state(false);
   let confirmDelete = $state(false);
@@ -188,6 +192,8 @@
     epubReport = null;
     coverReport = null;
     coverSaved = null;
+    pageFocus = null;
+    undoFlags = null;
     coverPreview = null;
     coverError = null;
     ebookPreflight = [];
@@ -346,6 +352,43 @@
     }
   }
 
+  // ---- Page review ----
+
+  /** Apply an issue's print-flag fix, keeping the old flags for Undo. */
+  async function fixIssue(issue: PreflightIssue) {
+    if (!issue.fix) return;
+    message = null;
+    try {
+      const current = await publishApi.getPrintFlags(bookId);
+      const next = applyFix(issue.fix, current);
+      const before = current.find(
+        (f) => f.target === next.target && f.target_id === next.target_id
+      ) ?? {
+        ...next,
+        overrides: { start_on_recto: null, drop_cap: null, ornament: null },
+      };
+      await publishApi.setPrintFlags(next);
+      undoFlags = before;
+      message = { tone: "success", text: "That scene break now uses the ornament." };
+      revision++;
+    } catch (error) {
+      fail(`Couldn't change the scene break: ${error}`);
+    }
+  }
+
+  async function undoFix() {
+    const flags = undoFlags;
+    if (!flags) return;
+    try {
+      await publishApi.setPrintFlags(flags);
+      undoFlags = null;
+      message = null;
+      revision++;
+    } catch (error) {
+      fail(`Couldn't undo the change: ${error}`);
+    }
+  }
+
   function openSettings() {
     saveEdition.flush();
     app.openSettings();
@@ -444,7 +487,18 @@
         title={message.tone === "error" ? "Something went wrong" : "Done"}
         message={message.text}
       >
-        <div><Button variant="ghost" onclick={() => (message = null)}>Dismiss</Button></div>
+        <div>
+          {#if message.tone === "success" && undoFlags}
+            <Button variant="secondary" onclick={undoFix}>Undo</Button>
+          {/if}
+          <Button
+            variant="ghost"
+            onclick={() => {
+              message = null;
+              undoFlags = null;
+            }}>Dismiss</Button
+          >
+        </div>
       </Notice>
     </div>
   {/if}
@@ -589,6 +643,9 @@
           <PrintPreviewPane
             editionId={edition.id}
             {revision}
+            issues={facts?.preflight ?? []}
+            focus={pageFocus}
+            onFix={fixIssue}
             onFacts={(f, e) => {
               facts = f;
               previewError = e;
@@ -607,7 +664,11 @@
 
         <footer class="pw-report">
           {#if coverMode ? !coverError : !previewError}
-            <PreflightPanel {issues} checking={coverMode ? !coverPreview : print && !facts} />
+            <PreflightPanel
+              {issues}
+              checking={coverMode ? !coverPreview : print && !facts}
+              onJump={print && !coverMode ? (issue) => (pageFocus = { issue }) : undefined}
+            />
           {/if}
           {#if print && !coverMode && facts?.cover}
             <p class="ws-help pw-check" data-testid="cover-summary">

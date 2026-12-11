@@ -200,6 +200,28 @@ export interface PreflightIssue {
   message: string;
   /** 1-based page, when the issue is about one page. */
   page: number | null;
+  /** How far down that page, 0 (top of the trim) to 1, when it's one spot. */
+  at?: number | null;
+  /** A print flag that fixes it, when there is one. */
+  fix?: IssueFix | null;
+}
+
+/** Turn on the ornament for the scene break before this scene. */
+export interface IssueFix {
+  kind: "ornament";
+  sceneId: string;
+}
+
+export interface PrintOverrides {
+  start_on_recto: boolean | null;
+  drop_cap: boolean | null;
+  ornament: boolean | null;
+}
+
+export interface PrintFlags {
+  target: "chapter" | "scene";
+  target_id: string;
+  overrides: PrintOverrides;
 }
 
 /** A box on the full cover, in inches from its top-left corner. */

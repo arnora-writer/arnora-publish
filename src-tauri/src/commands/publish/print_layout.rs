@@ -13,6 +13,7 @@ use crate::db::publish::{
 };
 use crate::kindling_derived::typography::transform_text_in_context;
 use serde::Serialize;
+use uuid::Uuid;
 
 // ============================================================================
 // Model
@@ -139,6 +140,9 @@ pub enum PrintBlock {
     },
     Break {
         ornament: bool,
+        /// The scene that follows, so preflight can name it.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        scene: Option<Uuid>,
     },
     Quote {
         blocks: Vec<PrintBlock>,
@@ -560,9 +564,10 @@ fn convert_blocks(
             Block::Heading { inlines, .. } => out.push(PrintBlock::H {
                 runs: runs_of(inlines),
             }),
-            Block::SceneBreak { overrides } => {
+            Block::SceneBreak { overrides, scene } => {
                 out.push(PrintBlock::Break {
                     ornament: overrides.ornament.unwrap_or(break_ornament),
+                    scene: *scene,
                 });
                 pending = Some(after_break(*overrides));
             }
@@ -603,7 +608,10 @@ fn plain_lines(text: &str, centered: bool) -> Vec<PrintBlock> {
         .map(|line| {
             let line = typeset_plain(line);
             if line.is_empty() {
-                PrintBlock::Break { ornament: false }
+                PrintBlock::Break {
+                    ornament: false,
+                    scene: None,
+                }
             } else {
                 PrintBlock::P {
                     runs: vec![PrintRun::plain(line)],

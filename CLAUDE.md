@@ -48,6 +48,9 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   `typst_world::compile_with_files`); every measurement comes from `cover_spec.rs`.
   Sample covers: `ARNORA_SAMPLE_DIR=dir cargo test --lib write_cover_samples -- --ignored`. Every command must also be listed in `generate_handler!` in
   `src-tauri/src/lib.rs`, or it fails only at runtime.
+- Page review: preflight `Issue`s carry `page`, `at` (0 to 1 down the trim) and an
+  optional `fix` (today only `ornament`, from the scene id that `book.typ` puts on each
+  `break` marker). `PrintPreviewPane` draws the markers; the fix writes print flags.
 - `src-tauri/src/parsers/`: manuscript readers. `docx/` reads `.docx` and Markdown,
   `scrivener/` reads Scrivener 3 projects (Draft folder only, honouring "Include in
   Compile"; `rtf.rs` turns `content.rtf` into HTML). All return a `ParsedDocx` (book,

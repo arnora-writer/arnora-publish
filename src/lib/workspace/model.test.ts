@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   BUNDLED_FONTS,
+  applyFix,
+  coverSettings,
+  fixLabel,
+  isCoverColour,
+  pageMarkers,
+  problemPages,
+  stepProblem,
   CUSTOM_TRIM,
   alsoByToText,
   coverSummary,
@@ -341,5 +348,80 @@ describe("preflight", () => {
     expect(coverSummary(coverSpec({ spineExact: false, spineWidthIn: 0.1 }))).toBe(
       "Full cover 12.926 × 9.25 in, spine 0.1 in (estimate)"
     );
+  });
+});
+
+describe("page review", () => {
+  const w = (page: number | null, extra = {}) => ({
+    severity: "warning" as const,
+    code: "x",
+    message: `w${page}`,
+    page,
+    ...extra,
+  });
+  const e = (page: number) => ({
+    severity: "error" as const,
+    code: "y",
+    message: `e${page}`,
+    page,
+  });
+
+  it("groups issues by page for each filter", () => {
+    const issues = [w(4), e(2), w(2), w(null)];
+    const all = pageMarkers(issues, "all");
+    expect(problemPages(all)).toEqual([2, 4]);
+    expect(all.get(2)!.map((i) => i.message)).toEqual(["e2", "w2"]);
+    expect(problemPages(pageMarkers(issues, "errors"))).toEqual([2]);
+    expect(pageMarkers(issues, "off").size).toBe(0);
+  });
+
+  it("steps through problem pages and wraps round", () => {
+    expect(stepProblem([], 3, 1)).toBeNull();
+    expect(stepProblem([2, 5, 9], null, 1)).toBe(2);
+    expect(stepProblem([2, 5, 9], null, -1)).toBe(9);
+    expect(stepProblem([2, 5, 9], 5, 1)).toBe(9);
+    expect(stepProblem([2, 5, 9], 9, 1)).toBe(2);
+    expect(stepProblem([2, 5, 9], 5, -1)).toBe(2);
+    expect(stepProblem([2, 5, 9], 2, -1)).toBe(9);
+  });
+
+  it("applies the ornament fix over the scene's own flags", () => {
+    const fix = { kind: "ornament" as const, sceneId: "s-1" };
+    expect(fixLabel(fix)).toBe("Use an ornament for this break");
+    expect(applyFix(fix, [])).toEqual({
+      target: "scene",
+      target_id: "s-1",
+      overrides: { start_on_recto: null, drop_cap: null, ornament: true },
+    });
+    const flags = [
+      {
+        target: "chapter" as const,
+        target_id: "s-1",
+        overrides: { start_on_recto: true, drop_cap: null, ornament: null },
+      },
+      {
+        target: "scene" as const,
+        target_id: "s-1",
+        overrides: { start_on_recto: null, drop_cap: false, ornament: false },
+      },
+    ];
+    expect(applyFix(fix, flags).overrides).toEqual({
+      start_on_recto: null,
+      drop_cap: false,
+      ornament: true,
+    });
+  });
+});
+
+describe("cover settings", () => {
+  it("fills defaults and checks colours", () => {
+    expect(isCoverColour("#abc")).toBe(true);
+    expect(isCoverColour(" #A1B2C3 ")).toBe(true);
+    expect(isCoverColour("abc")).toBe(false);
+    expect(isCoverColour("#abcd")).toBe(false);
+    const cover = coverSettings({ settings: { cover: { blurb: "Hi" } } } as never);
+    expect(cover.blurb).toBe("Hi");
+    expect(cover.background).toBe("#22262e");
+    expect(coverSettings({ settings: {} } as never).spine_text).toBe(true);
   });
 });

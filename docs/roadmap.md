@@ -125,6 +125,12 @@ layout problems on them.
 - Keep-together fixes already live in print flags; the marker offers them where they fit
   ("Keep this heading with the next page").
 
+**Status:** built (2026-12-11). Issues carry `at` (how far down the page) and an
+optional `fix`. The one fix the existing print flags can make is the scene-break
+ornament, so that is the one offered; headings are already kept with their next line,
+and a short last page is a text problem. Widow and orphan lines aren't checked yet (the
+template controls them), so they have no markers.
+
 **Effort:** 2 days. **Depends on:** nothing; nicer after Phase 8 so the cover preview
 can share the viewer.
 

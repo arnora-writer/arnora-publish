@@ -96,6 +96,8 @@ const handlers: Record<string, Handler> = {
     profiles = profiles.filter((p) => p.id !== profileId);
   },
   get_book_ir: () => book,
+  get_print_flags: () => [],
+  set_print_flags: () => undefined,
   preview_print_edition: ({ pages }) =>
     printPreview({
       pageCount: 3,
@@ -223,7 +225,7 @@ describe("Workspace", { timeout: 20000 }, () => {
     await waitFor(() => expect(screen.getByAltText("Page 1")).toBeTruthy(), { timeout: 2000 });
     expect(screen.getByAltText("Page 3")).toBeTruthy();
     expect(screen.getByText(/ends with one line alone/)).toBeTruthy();
-    expect(screen.getByText("· page 3", { exact: false })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "page 3" })).toBeTruthy();
     expect(screen.getByText(/1 warning\./)).toBeTruthy();
     expect(screen.getByTestId("cover-summary").textContent).toContain(
       "Full cover 12.926 × 9.25 in, spine 0.676 in."
@@ -1171,5 +1173,123 @@ describe("Workspace: cover builder", { timeout: 20000 }, () => {
     await screen.findByText("The cover preview couldn't load");
     expect(screen.getByText("Fix the preview error first.")).toBeTruthy();
     expect(screen.queryByTestId("preflight")).toBeNull();
+  });
+});
+
+describe("Workspace: page review", { timeout: 20000 }, () => {
+  const reviewIssues = () => [
+    issue({
+      severity: "error",
+      code: "margin",
+      message: "The top margin is too small.",
+    }),
+    issue({
+      code: "break-at-page-edge",
+      message: "A scene break falls between pages 1 and 2.",
+      page: 2,
+      at: 0.1,
+      fix: { kind: "ornament", sceneId: "scene-7" },
+    }),
+    issue({ code: "short-last-page", message: "“One” ends with one line.", page: 3, at: 0.2 }),
+  ];
+
+  beforeEach(() => {
+    overrides.preview_print_edition = ({ pages }) =>
+      printPreview({
+        preflight: reviewIssues(),
+        pages: (pages as number[]).filter((n) => n <= 3).map(page),
+      });
+  });
+
+  it("marks problems on their pages, steps through them and filters them", async () => {
+    await mount();
+    const review = await screen.findByTestId("page-review");
+    expect(within(review).getByText(/2 pages with problems/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /^Warning on page/ })).toHaveLength(2);
+
+    await fireEvent.click(within(review).getByRole("button", { name: /Next problem/ }));
+    expect(screen.getByTestId("page-issue").textContent).toContain("between pages 1 and 2");
+    await fireEvent.click(within(review).getByRole("button", { name: /Next problem/ }));
+    expect(screen.getByTestId("page-issue").textContent).toContain("ends with one line");
+    await fireEvent.click(within(review).getByRole("button", { name: /Previous problem/ }));
+    expect(screen.getByTestId("page-issue").textContent).toContain("between pages 1 and 2");
+    await fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("page-issue")).toBeNull();
+
+    await fireEvent.click(screen.getByRole("button", { name: /^Warning on page 3/ }));
+    expect(screen.getByTestId("page-issue").textContent).toContain("ends with one line");
+    // A short last page has no one-click fix.
+    expect(screen.queryByRole("button", { name: /Use an ornament/ })).toBeNull();
+
+    await fireEvent.click(within(review).getByRole("button", { name: "Errors" }));
+    expect(screen.queryAllByRole("button", { name: /^Warning on page/ })).toHaveLength(0);
+    expect(within(review).getByText(/0 pages with problems/)).toBeTruthy();
+    expect(
+      (within(review).getByRole("button", { name: /Next problem/ }) as HTMLButtonElement).disabled
+    ).toBe(true);
+    await fireEvent.click(within(review).getByRole("button", { name: "Off" }));
+    // Choosing a page in the preflight list shows the markers again.
+    await fireEvent.click(screen.getByRole("button", { name: "page 2" }));
+    expect(screen.getAllByRole("button", { name: /^Warning on page/ })).toHaveLength(2);
+    expect(screen.getByTestId("page-issue").textContent).toContain("between pages 1 and 2");
+  });
+
+  it("turns on the ornament for a scene break, and undoes it", async () => {
+    overrides.get_print_flags = () => [
+      {
+        target: "scene",
+        target_id: "scene-7",
+        overrides: { start_on_recto: null, drop_cap: true, ornament: null },
+      },
+    ];
+    await mount();
+    await screen.findByTestId("page-review");
+    await fireEvent.click(screen.getByRole("button", { name: "page 2" }));
+    const before = called("preview_print_edition").length;
+    await fireEvent.click(screen.getByRole("button", { name: "Use an ornament for this break" }));
+    await screen.findByText("That scene break now uses the ornament.");
+    expect(lastOf(called("set_print_flags"))![1]).toEqual({
+      flags: {
+        target: "scene",
+        target_id: "scene-7",
+        overrides: { start_on_recto: null, drop_cap: true, ornament: true },
+      },
+    });
+    await waitFor(() => expect(called("preview_print_edition").length).toBeGreaterThan(before));
+
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(lastOf(called("set_print_flags"))![1]).toEqual({
+        flags: {
+          target: "scene",
+          target_id: "scene-7",
+          overrides: { start_on_recto: null, drop_cap: true, ornament: null },
+        },
+      })
+    );
+    expect(screen.queryByText("That scene break now uses the ornament.")).toBeNull();
+  });
+
+  it("clears a scene's flags on undo when it had none, and reports failures", async () => {
+    await mount();
+    await screen.findByTestId("page-review");
+    await fireEvent.click(screen.getByRole("button", { name: /^Warning on page 2/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Use an ornament for this break" }));
+    await screen.findByText("That scene break now uses the ornament.");
+    overrides.set_print_flags = () => {
+      throw "locked";
+    };
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await screen.findByText(/Couldn't undo the change: locked/);
+    expect(lastOf(called("set_print_flags"))![1]).toEqual({
+      flags: {
+        target: "scene",
+        target_id: "scene-7",
+        overrides: { start_on_recto: null, drop_cap: null, ornament: null },
+      },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Use an ornament for this break" }));
+    await screen.findByText(/Couldn't change the scene break: locked/);
+    await fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   });
 });

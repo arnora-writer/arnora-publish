@@ -6,10 +6,13 @@
   let {
     issues,
     checking = false,
+    onJump,
   }: {
     issues: PreflightIssue[];
     /** True while the layout behind these issues is being redone. */
     checking?: boolean;
+    /** Show an issue's page in the preview; page numbers become links. */
+    onJump?: (issue: PreflightIssue) => void;
   } = $props();
 
   const sorted = $derived(sortIssues(issues));
@@ -38,9 +41,11 @@
             tone={issue.severity === "error" ? "error" : "warning"}
           />
           <span
-            >{issue.message}{#if issue.page !== null}<span class="pf-meta"
-                >{` · page ${issue.page}`}</span
-              >{/if}</span
+            >{issue.message}{#if issue.page !== null}{#if onJump}<span class="pf-meta">
+                  ·
+                </span><button type="button" class="pf-jump" onclick={() => onJump(issue)}
+                  >page {issue.page}</button
+                >{:else}<span class="pf-meta">{` · page ${issue.page}`}</span>{/if}{/if}</span
           >
         </li>
       {/each}
@@ -66,6 +71,16 @@
   .pf-meta {
     color: var(--color-text-muted);
   }
+  .pf-jump {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--color-accent);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
   ul {
     display: grid;
     gap: var(--space-3xs);
