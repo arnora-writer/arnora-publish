@@ -47,15 +47,25 @@ Scrivener or Markdown, then update the book in Arnora Publish.
 ## What it does
 
 - **Imports** Word (`.docx`, including Google Docs downloads), Markdown and Scrivener 3
-  manuscripts, and **updates** the book when you change the manuscript, keeping every
-  setting.
+  manuscripts, with pictures, captions, footnotes and endnotes, and **updates** the book
+  when you change the manuscript, keeping every setting.
 - **Print PDFs** for KDP paperback and hardcover, IngramSpark, Lulu, Barnes & Noble
   Press and Draft2Digital Print, with each platform's trims, page limits and margins.
-- **Cover spec sheets**: full cover size, spine width and barcode position, with a
-  full-size PDF template for your cover designer.
+- **Seven built-in designs**: three novel styles (Stargazer, Moonfish, Bitterling),
+  Grayling for nonfiction, Sunfish for large print, Minnow for small trims and Lyretail
+  for poetry, each one adjustable. Poetry layout, large print and compact margins can be
+  switched on for any design.
+- **Wraparound print covers** built from your front art, with back text, spine and the
+  barcode area left clear, plus cover spec sheets with a full-size template.
 - **Retail EPUB 3**, for every store or tuned for Kindle, Apple Books, Kobo or Google
-  Play Books.
-- **Preflight** before every export, so a file the platform would reject never leaves.
+  Play Books, with optional print page numbers and a Kobo sideload copy.
+- **Series and pen names** shared between books: the title page series line, Also by,
+  Also in this series, copyright and newsletter pages fill themselves in.
+- **Narrator's manuscript**: the book as text files, one per chapter with credits, and an
+  optional Word script, ready for an audiobook narrator.
+- **Preflight** before every export, with problems marked on the page in the preview, so
+  a file the platform would reject never leaves.
+- **Export all** writes every edition, cover and ebook into one folder in one go.
 
 See the [user guide](docs/user-guide.md) to get started, and [CHANGELOG.md](CHANGELOG.md)
 for what's in each release.

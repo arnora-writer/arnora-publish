@@ -33,14 +33,16 @@ manuscript starts a new book from it. With a book open, dropping its manuscript 
   **Caption** right after a picture becomes its caption, and the picture's alt text is
   kept for the ebook. In Markdown, write `![alt text](picture.png "Caption")`, with the
   picture beside the manuscript or in a folder next to it, and footnotes as `[^1]` with
-  a `[^1]: Note text` line anywhere in the file. Scrivener footnotes aren't read yet.
+  a `[^1]: Note text` line anywhere in the file. In Scrivener, pictures placed in the
+  text come through; Scrivener footnotes aren't read yet.
 - Headings below your chapter level (Heading 3 and down in Word, `###` in Markdown)
   become subheadings. Block quotes and bulleted or numbered lists keep their shape;
   a list inside a list is flattened to one level.
 
 ## 2. Add editions
 
-An edition is one file you upload. Choose **Add edition** and pick the platform:
+An edition is one file you upload. Each edition is a tab under the book's title.
+Choose **+ Add edition**, beside the tabs, and pick the platform:
 
 | Edition                                  | What you get                                          |
 | ---------------------------------------- | ----------------------------------------------------- |
@@ -138,7 +140,7 @@ file and brought in with Update manuscript.
   with them on. They are accurate to the paragraph: a page that begins mid-paragraph is
   marked at the next one.
 
-**Export all…** at the top (or **File > Export All…**) writes every edition into one folder: each print PDF with
+**Export all…** at the top (or **File > Export All…**, Cmd/Ctrl+Shift+E) writes every edition into one folder: each print PDF with
 its cover spec (and its cover, once the edition has front art), and each EPUB. An edition that preflight blocks is skipped and listed
 with the reason; the others still export. Files from an earlier run with the same
 names are replaced.
@@ -196,10 +198,29 @@ Arnora Publish doesn't edit prose. When you change the manuscript:
 
 If you moved the manuscript, **Find the manuscript…** points the book at its new place.
 
-## 6. Settings
+## 6. Menus and shortcuts
 
-Open **Settings** from the library, or with **Settings…** in the app menu (macOS) or the
-File menu (Windows and Linux), Cmd/Ctrl+,.
+The header of an open book keeps just **Export all…** and **Close book** beside the
+title. Everything else is in the menu bar (Cmd on macOS, Ctrl on Windows and Linux):
+
+| Menu item                        | Shortcut         |
+| -------------------------------- | ---------------- |
+| File > New Book from Manuscript… | Cmd/Ctrl+N       |
+| File > Open Book…                | Cmd/Ctrl+O       |
+| File > Open Recent               |                  |
+| File > Update Manuscript…        | Cmd/Ctrl+U       |
+| File > Export All…               | Cmd/Ctrl+Shift+E |
+| File > Narrator's Manuscript…    | Cmd/Ctrl+Shift+N |
+| File > Close Book                | Cmd/Ctrl+W       |
+| Settings…                        | Cmd/Ctrl+,       |
+
+The book items are greyed out until a book is open. Settings… is in the **Arnora
+Publish** menu on macOS and the **File** menu on Windows and Linux. Closing the book or
+opening Settings saves any change you just made first.
+
+## 7. Settings
+
+Open **Settings** from the library, or with **Settings…** in the menu (Cmd/Ctrl+,).
 
 - **Theme**: match the computer, or always light or dark.
 - **New books**: the folder the save dialog starts in when you make a book file.
@@ -212,7 +233,7 @@ File menu (Windows and Linux), Cmd/Ctrl+,.
   presets and pen-name profiles once. Arnora Writer's files are only read, never
   changed. If its data is somewhere unusual, choose its `kindling.db` file.
 
-## 7. Help and new versions
+## 8. Help and new versions
 
 The **Help** menu opens this guide, the release notes and the releases page on GitHub in
 your browser. **Check for Updates…** shows the latest version there; download it if it's
