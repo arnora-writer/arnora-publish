@@ -1187,6 +1187,54 @@ describe("Workspace: export all and settings", { timeout: 20000 }, () => {
     await waitFor(() => expect(screen.queryByTestId("export-all")).toBeNull());
   });
 
+  it("saves the narrator's manuscript", async () => {
+    await mount();
+    await fireEvent.click(screen.getByRole("button", { name: "Narrator's manuscript…" }));
+    vi.mocked(open).mockResolvedValueOnce(null);
+    await fireEvent.click(screen.getByRole("button", { name: "Choose a folder and save…" }));
+    expect(called("export_narration")).toHaveLength(0);
+
+    overrides.export_narration = ({ folder, docx }) => ({
+      folder: `${folder}/The Bakery - narration`,
+      files: ["00 - Opening Credits.txt", "01 - Chapter One.txt"],
+      docxPath: docx ? `${folder}/script.docx` : null,
+      wordCount: 1234,
+    });
+    await fireEvent.input(screen.getByLabelText("Narrator"), { target: { value: " Ada Thorne " } });
+    await fireEvent.click(screen.getByLabelText("Also save one Word file"));
+    vi.mocked(open).mockResolvedValueOnce("/out");
+    await fireEvent.click(screen.getByRole("button", { name: "Choose a folder and save…" }));
+    await screen.findByText(/2 text files \(1,234 words\) in \/out\/The Bakery - narration/);
+    expect(called("export_narration")[0][1]).toEqual({
+      editionId: "ed-1",
+      folder: "/out",
+      narrator: "Ada Thorne",
+      docx: false,
+    });
+    vi.mocked(revealItemInDir).mockResolvedValueOnce();
+    await fireEvent.click(screen.getByRole("button", { name: "Show the files" }));
+    expect(vi.mocked(revealItemInDir)).toHaveBeenCalledWith("/out/The Bakery - narration");
+
+    overrides.export_narration = () => Promise.reject("Disk full");
+    vi.mocked(open).mockResolvedValueOnce("/out");
+    await fireEvent.click(screen.getByRole("button", { name: "Save again…" }));
+    expect(
+      await screen.findByText("Couldn't save the narrator's manuscript: Disk full")
+    ).toBeTruthy();
+    await fireEvent.click(screen.getByLabelText("Also save one Word file"));
+    overrides.export_narration = ({ folder, docx }) => ({
+      folder,
+      files: [],
+      docxPath: docx ? `${folder}/script.docx` : null,
+      wordCount: 0,
+    });
+    vi.mocked(open).mockResolvedValueOnce("/out");
+    await fireEvent.click(screen.getByRole("button", { name: "Save again…" }));
+    await screen.findByText(/and a Word script/);
+    await fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    await waitFor(() => expect(screen.queryByText("Narrator's manuscript")).toBeNull());
+  });
+
   it("explains a failed export all", async () => {
     await mount();
     overrides.export_all_editions = () => Promise.reject("Disk full");

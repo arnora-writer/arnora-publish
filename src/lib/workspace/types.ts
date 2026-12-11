@@ -218,6 +218,14 @@ export interface Series {
   modified_at: string;
 }
 
+/** `commands::publish::narration::NarrationReport` */
+export interface NarrationReport {
+  folder: string;
+  files: string[];
+  docxPath: string | null;
+  wordCount: number;
+}
+
 /** The open book's place in a series. */
 export interface BookSeries {
   series_id: string | null;

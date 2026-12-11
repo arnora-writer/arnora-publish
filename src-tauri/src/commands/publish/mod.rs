@@ -12,6 +12,7 @@ pub mod epubcheck;
 pub mod export_all;
 pub mod ir;
 pub mod kepub;
+pub mod narration;
 pub mod page_list;
 pub mod platform;
 pub mod preflight;

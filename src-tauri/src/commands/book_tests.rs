@@ -245,6 +245,15 @@ fn write_book_file_samples() {
         let layout = print_pdf::lay_out_inputs(&inputs).unwrap();
         let bytes = print_pdf::export_pdf(&layout, print_pdf::now_datetime()).unwrap();
         std::fs::write(dir.join(format!("{stem}-paperback-6x9.pdf")), bytes).unwrap();
+        let narration = dir.join(format!("{stem}-narration"));
+        let _ = std::fs::remove_dir_all(&narration);
+        crate::commands::publish::narration::write_narration(
+            &inputs,
+            &narration,
+            Some("Ada Thorne"),
+            true,
+        )
+        .unwrap();
 
         let mut ebook = create_edition_in(&open.conn, &id, "Ebook", EditionKind::Epub).unwrap();
         // One EPUB per store profile; the generic one keeps the plain name.

@@ -167,6 +167,21 @@ yours before you upload. The preview marks the trim, the safe area and the barco
 area; those guides aren't in the exported PDF. The spine width follows the page count,
 so export the cover again after the interior changes length.
 
+### The narrator's manuscript
+
+**Narrator's manuscript…** (next to Export all) saves the book's text for recording an
+audiobook: a folder of plain text files, one per chapter and numbered in reading order,
+with opening and closing credits made from the title and pen name. It uses the open
+edition's title, pen name and pages. Type the narrator's name for the credits, or leave
+it empty to fill in later. Tick **Also save one Word file** for narrators who prefer one
+script: each chapter starts a page and italics are kept.
+
+The text is exactly the book's. Title pages, copyright, contents, Also by and the
+newsletter are left out. A scene break becomes `[PAUSE]` and a picture becomes
+`[Picture: its caption]`. Notes are numbered in the text and read after the chapter. A
+prologue or epilogue isn't counted as a chapter. Saving again replaces the text files
+from last time and leaves anything else in the folder alone.
+
 ## 5. Fix text and update the book
 
 Arnora Publish doesn't edit prose. When you change the manuscript:

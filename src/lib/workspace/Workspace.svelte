@@ -8,6 +8,7 @@
   import type { BookInfo } from "$lib/api/types";
   import UpdateManuscriptDialog from "./UpdateManuscriptDialog.svelte";
   import ExportAllDialog from "./ExportAllDialog.svelte";
+  import NarrationDialog from "./NarrationDialog.svelte";
   import "./workspace.css";
   import type {
     CoverPreview,
@@ -108,6 +109,7 @@
   let undoFlags = $state<PrintFlags | null>(null);
   let allReport = $state<ExportAllReport | null>(null);
   let showAll = $state(false);
+  let showNarration = $state(false);
   let confirmDelete = $state(false);
   let adding = $state(false);
 
@@ -478,6 +480,14 @@
       {/if}
       {#if editions.length}
         <Button variant="secondary" disabled={exporting} onclick={exportAll}>Export all…</Button>
+        <Button
+          variant="secondary"
+          disabled={exporting || !edition}
+          onclick={() => {
+            saveEdition.flush();
+            showNarration = true;
+          }}>Narrator's manuscript…</Button
+        >
       {/if}
       {#if info.source}
         <Button
@@ -790,6 +800,14 @@
   onUpdated={manuscriptUpdated}
 />
 <ExportAllDialog bind:open={showAll} report={allReport} onReveal={reveal} />
+{#if edition && showNarration}
+  <NarrationDialog
+    bind:open={showNarration}
+    {edition}
+    defaultFolder={dirName(info.path) || null}
+    onReveal={reveal}
+  />
+{/if}
 
 <style>
   .publish-workspace {

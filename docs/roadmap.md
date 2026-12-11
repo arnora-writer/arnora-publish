@@ -204,6 +204,12 @@ open. The edition's own series fields are kept only as a fallback.
 
 ## Phase 13: Narrator manuscript
 
+**Status:** built (2026-12-11). `commands/publish/narration.rs` reads the Book IR of
+any edition. The Word script is written by hand with the existing `zip` crate, so there
+are no new dependencies. Spoken matter: dedication, epigraph, acknowledgments, about the
+author and custom pages. Pictures become `[Picture: caption]`. Prologues and epilogues
+aren't counted as chapters.
+
 **Scope**
 
 - Export a **folder of plain text files, one per chapter**, numbered in order, plus an

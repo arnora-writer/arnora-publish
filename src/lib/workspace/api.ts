@@ -23,6 +23,7 @@ import type {
   Preset,
   BookSeries,
   Series,
+  NarrationReport,
   PrintFlags,
   PrintPreview,
   PrintReport,
@@ -82,6 +83,8 @@ export const publishApi = {
   exportEpub: (editionId: string, path: string) =>
     invoke<EpubReport>("export_epub", { editionId, path }),
   epubcheckStatus: () => invoke<EpubCheckStatus>("epubcheck_status"),
+  exportNarration: (editionId: string, folder: string, narrator: string | null, docx: boolean) =>
+    invoke<NarrationReport>("export_narration", { editionId, folder, narrator, docx }),
   exportAll: (folder: string) => invoke<ExportAllReport>("export_all_editions", { folder }),
 };
 
