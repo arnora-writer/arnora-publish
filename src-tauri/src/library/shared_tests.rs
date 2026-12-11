@@ -197,3 +197,105 @@ fn timestamps_compare_as_times() {
     assert!(!is_newer("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"));
     assert!(is_newer("b", "a"));
 }
+
+fn join(book: &Connection, id: Uuid, series: Uuid, n: &str) {
+    pdb::series::set_book_series(
+        book,
+        &id,
+        &pdb::BookSeries {
+            series_id: Some(series),
+            series_number: Some(n.into()),
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn series_sync_and_each_book_lists_itself() {
+    let lib = crate::library::open_in_memory();
+    let (a, a_id) = book();
+    let (b, b_id) = book();
+    b.execute("UPDATE book SET title = 'Second Light'", [])
+        .unwrap();
+    let series = pdb::Series::new("The Lantern Ledger".into());
+    pdb::series::put_series(&a, &series).unwrap();
+    join(&a, a_id, series.id, "1");
+
+    sync_book(&lib, &a).unwrap();
+    let in_lib = pdb::series::get_series(&lib, &series.id).unwrap().unwrap();
+    assert_eq!(in_lib.books.len(), 1);
+    assert_eq!(in_lib.books[0].book_id, Some(a_id));
+
+    // The second book gets the series, joins it, and the library follows.
+    sync_book(&lib, &b).unwrap();
+    join(&b, b_id, series.id, "2");
+    let report = sync_book(&lib, &b).unwrap();
+    assert_eq!(report.to_library, 1);
+    let titles: Vec<_> = pdb::series::get_series(&lib, &series.id)
+        .unwrap()
+        .unwrap()
+        .in_order()
+        .iter()
+        .map(|b| b.title.clone())
+        .collect();
+    assert_eq!(titles, ["The Lantern Ledger", "Second Light"]);
+
+    // The first book picks up the second when it next opens.
+    sync_book(&lib, &a).unwrap();
+    assert_eq!(
+        pdb::series::get_series(&a, &series.id)
+            .unwrap()
+            .unwrap()
+            .books
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn a_deleted_series_stays_only_where_a_book_is_in_it() {
+    let lib = crate::library::open_in_memory();
+    let (a, a_id) = book();
+    let (b, _) = book();
+    let series = pdb::Series::new("Northlight Tales".into());
+    pdb::series::put_series(&a, &series).unwrap();
+    join(&a, a_id, series.id, "1");
+    sync_book(&lib, &a).unwrap();
+    sync_book(&lib, &b).unwrap();
+    assert!(pdb::series::get_series(&b, &series.id).unwrap().is_some());
+
+    forget_item(&lib, ItemKind::Series, &series.id).unwrap();
+    let report = sync_book(&lib, &b).unwrap();
+    assert_eq!(report.removed_from_book, 1);
+    assert!(pdb::series::get_series(&b, &series.id).unwrap().is_none());
+    sync_book(&lib, &a).unwrap();
+    assert!(
+        pdb::series::get_series(&a, &series.id).unwrap().is_some(),
+        "a book in the series keeps it"
+    );
+    assert!(pdb::series::get_series(&lib, &series.id).unwrap().is_none());
+}
+
+#[test]
+fn an_older_library_learns_series_tombstones() {
+    let conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(
+        "CREATE TABLE deleted_items (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL CHECK (kind IN ('preset', 'pen_name')),
+            deleted_at TEXT NOT NULL
+        );
+        INSERT INTO deleted_items VALUES ('x', 'preset', '2026-01-01T00:00:00Z');",
+    )
+    .unwrap();
+    upgrade(&conn).unwrap();
+    upgrade(&conn).unwrap();
+    assert!(is_deleted(&conn, &Uuid::nil()).is_ok());
+    let id = Uuid::new_v4();
+    forget_item(&conn, ItemKind::Series, &id).unwrap();
+    assert!(is_deleted(&conn, &id).unwrap());
+    let kept: i64 = conn
+        .query_row("SELECT COUNT(*) FROM deleted_items", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(kept, 2, "old tombstones are kept");
+}

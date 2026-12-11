@@ -46,7 +46,8 @@ fn initialize(conn: &Connection) -> Result<()> {
         {}
         PRAGMA application_id = {APPLICATION_ID};",
         shared::TABLES
-    ))
+    ))?;
+    shared::upgrade(conn)
 }
 
 /// Open (or create) the library in `dir`, creating the folder if needed.

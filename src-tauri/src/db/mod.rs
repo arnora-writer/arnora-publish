@@ -23,7 +23,7 @@ pub const APPLICATION_ID: i32 = 0x4152_4E42;
 
 /// The schema this build writes. Bump it, and add a migration in
 /// [`initialize_schema`], when a table changes shape.
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BookFileError {
@@ -58,6 +58,11 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), BookFileError> {
     }
     book::initialize(conn)?;
     publish::initialize(conn)?;
+    // 2: series move from free text on each edition to the `series` and
+    // `book_series` tables.
+    if (1..2).contains(&version) {
+        publish::series::migrate_edition_series(conn)?;
+    }
     conn.execute_batch(&format!(
         "PRAGMA application_id = {APPLICATION_ID}; PRAGMA user_version = {SCHEMA_VERSION};"
     ))?;

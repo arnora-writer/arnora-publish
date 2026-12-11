@@ -21,6 +21,8 @@ import type {
   PenNameProfile,
   Placement,
   Preset,
+  BookSeries,
+  Series,
   PrintFlags,
   PrintPreview,
   PrintReport,
@@ -50,6 +52,13 @@ export const publishApi = {
     invoke<PenNameProfile>("update_pen_name_profile", { profile }),
   deletePenNameProfile: (profileId: string) =>
     invoke<void>("delete_pen_name_profile", { profileId }),
+
+  listSeries: () => invoke<Series[]>("list_series"),
+  getBookSeries: () => invoke<BookSeries>("get_book_series"),
+  /** Each returns every series, with book lists brought up to date. */
+  saveSeries: (series: Series) => invoke<Series[]>("save_series", { series }),
+  setBookSeries: (value: BookSeries) => invoke<Series[]>("set_book_series", { value }),
+  deleteSeries: (seriesId: string) => invoke<Series[]>("delete_series", { seriesId }),
 
   getPrintFlags: (bookId: string) => invoke<PrintFlags[]>("get_print_flags", { bookId }),
   /** All-`null` overrides clear the row. */

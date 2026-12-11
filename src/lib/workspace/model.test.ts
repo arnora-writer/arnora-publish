@@ -10,6 +10,9 @@ import {
   stepProblem,
   CUSTOM_TRIM,
   alsoByToText,
+  newSeries,
+  seriesBooksToText,
+  textToSeriesBooks,
   coverSummary,
   debounce,
   ebookIssues,
@@ -434,5 +437,29 @@ describe("preset switches added later", () => {
     expect(effectiveSettings(older, {}).notes).toBe("footnotes");
     expect(withOverride({}, older, "compact_margins", false)).toEqual({});
     expect(withOverride({}, older, "run_on_chapters", true)).toEqual({ run_on_chapters: true });
+  });
+});
+
+describe("series books as text", () => {
+  it("round-trips titles, numbers and links, keeping book ids", () => {
+    const books = [
+      { book_id: "b-1", title: "Harbour Lamps", number: "1", url: null },
+      { book_id: null, title: "Second Light", number: "2", url: "https://store.example/2" },
+      { book_id: null, title: "Gull Road", number: null, url: null },
+    ];
+    const text = seriesBooksToText(books);
+    expect(text).toBe("Harbour Lamps | 1\nSecond Light | 2 | https://store.example/2\nGull Road");
+    expect(textToSeriesBooks(`${text.replace("Harbour", "harbour")}\n | 4`, books)).toEqual([
+      { book_id: "b-1", title: "harbour Lamps", number: "1", url: null },
+      books[1],
+      books[2],
+    ]);
+    expect(textToSeriesBooks("Gull Road")[0].book_id).toBeNull();
+  });
+
+  it("makes a new series with a fresh id", () => {
+    const a = newSeries("The Lantern Ledger", "pn-1");
+    expect(a).toMatchObject({ name: "The Lantern Ledger", pen_name_profile_id: "pn-1", books: [] });
+    expect(newSeries("x", null).id).not.toBe(a.id);
   });
 });

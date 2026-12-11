@@ -8,8 +8,9 @@
 
 use super::ir::{Block, Book, Indent, Inline, Run, Section};
 use crate::db::publish::{
-    ChapterNumberStyle, Edition, FrontMatterFolios, HeadingAlign, MarginsIn, MatterItem,
-    MatterKind, NoteStyle, PenNameProfile, Placement, PresetSettings, PrintOverrides, RunningHeads,
+    AlsoByEntry, ChapterNumberStyle, Edition, FrontMatterFolios, HeadingAlign, MarginsIn,
+    MatterItem, MatterKind, NoteStyle, PenNameProfile, Placement, PresetSettings, PrintOverrides,
+    RunningHeads, Series, SeriesBook,
 };
 use crate::kindling_derived::typography::transform_text_in_context;
 use serde::Serialize;
@@ -115,6 +116,9 @@ pub enum PrintSection {
         subtitle: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         imprint: Option<String>,
+        /// The title page's series line, e.g. "Book 2 of The Lantern Ledger".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        series_line: Option<String>,
         blocks: Vec<PrintBlock>,
     },
     Part {
@@ -311,6 +315,101 @@ pub struct PrintInputs {
     pub page_source: Option<Box<PrintInputs>>,
     /// The manuscript's images, by asset id.
     pub images: BTreeMap<Uuid, BookImage>,
+    pub series: SeriesContext,
+}
+
+/// The book's series and every series in its file, for the title-page line,
+/// "Also in this series" and the pen name's "Also by" list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SeriesContext {
+    pub book_id: Option<Uuid>,
+    /// The book's series, and its number there.
+    pub own: Option<Series>,
+    pub number: Option<String>,
+    pub all: Vec<Series>,
+}
+
+impl SeriesContext {
+    /// The other books in the book's series, in reading order.
+    pub fn others(&self) -> Vec<&SeriesBook> {
+        self.own
+            .as_ref()
+            .map(|s| {
+                s.in_order()
+                    .into_iter()
+                    .filter(|b| b.book_id.is_none() || b.book_id != self.book_id)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+}
+
+/// "Book 2" for a numbered entry.
+fn book_number_label(number: Option<&str>) -> Option<String> {
+    number
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(|n| format!("Book {n}"))
+}
+
+/// The pen name's "Also by" list: its series' other books in reading order,
+/// then the books typed into the profile that aren't already listed.
+pub fn also_by_entries(inputs: &PrintInputs) -> Vec<AlsoByEntry> {
+    let Some(profile) = inputs.profile.as_ref() else {
+        return Vec::new();
+    };
+    let mut out: Vec<AlsoByEntry> = Vec::new();
+    let mut series: Vec<&Series> = inputs
+        .series
+        .all
+        .iter()
+        .filter(|s| s.pen_name_profile_id == Some(profile.id))
+        .collect();
+    // The book's own series first.
+    series.sort_by_key(|s| Some(s.id) != inputs.series.own.as_ref().map(|o| o.id));
+    for s in series {
+        for b in s.in_order() {
+            if b.book_id.is_some() && b.book_id == inputs.series.book_id {
+                continue;
+            }
+            let line = match book_number_label(b.number.as_deref()) {
+                Some(n) => format!("{}, {n}", s.name.trim()),
+                None => s.name.trim().to_string(),
+            };
+            out.push(AlsoByEntry {
+                title: b.title.trim().to_string(),
+                series: Some(line),
+                url: b.url.clone(),
+            });
+        }
+    }
+    let own_title = inputs.book.title.trim().to_lowercase();
+    for e in &profile.also_by {
+        let title = e.title.trim().to_lowercase();
+        if title.is_empty()
+            || title == own_title
+            || out.iter().any(|o| o.title.trim().to_lowercase() == title)
+        {
+            continue;
+        }
+        out.push(e.clone());
+    }
+    out
+}
+
+/// The title page's series line, from the book's series or, for a book
+/// without one, the edition's own series text.
+fn series_line(inputs: &PrintInputs) -> Option<String> {
+    match &inputs.series.own {
+        Some(s) => s.title_line_for(inputs.series.number.as_deref()),
+        None => {
+            let name = inputs.edition.series_name.as_deref()?.trim();
+            (!name.is_empty())
+                .then(|| Series::new(name.to_string()))
+                .and_then(|s| s.title_line_for(inputs.edition.series_number.as_deref()))
+        }
+    }
+    .map(|l| typeset_plain(&l))
 }
 
 /// An image from the book file, checked to be a PNG or JPEG.
@@ -925,13 +1024,26 @@ fn matter_section(
             Start::Recto,
             matter_blocks(&html_blocks, true),
         ),
-        MatterKind::AlsoBy => {
+        MatterKind::AlsoBy | MatterKind::AlsoInSeries => {
+            let entries = match item.kind {
+                MatterKind::AlsoBy => also_by_entries(inputs),
+                _ => inputs
+                    .series
+                    .others()
+                    .into_iter()
+                    .map(|b| AlsoByEntry {
+                        title: b.title.trim().to_string(),
+                        series: book_number_label(b.number.as_deref()),
+                        url: b.url.clone(),
+                    })
+                    .collect(),
+            };
             let blocks = if has_content {
                 matter_blocks(&html_blocks, true)
             } else {
-                profile
-                    .map(|p| {
-                        p.also_by
+                Some(entries)
+                    .map(|entries| {
+                        entries
                             .iter()
                             .filter(|e| !e.title.trim().is_empty())
                             .map(|e| {
@@ -973,6 +1085,27 @@ fn matter_section(
                 .map(super::ir::blocks_from_html)
                 .unwrap_or_default();
             (MatterLayout::Flow, flow_start, matter_blocks(&bio, false))
+        }
+        MatterKind::Newsletter
+            if !has_content
+                && inputs
+                    .series
+                    .own
+                    .as_ref()
+                    .and_then(|s| s.newsletter_html.as_deref())
+                    .is_some_and(|h| !super::ir::blocks_from_html(h).is_empty()) =>
+        {
+            let html = inputs
+                .series
+                .own
+                .as_ref()
+                .and_then(|s| s.newsletter_html.as_deref())
+                .unwrap_or_default();
+            (
+                MatterLayout::Centered,
+                flow_start,
+                matter_blocks(&super::ir::blocks_from_html(html), true),
+            )
         }
         MatterKind::Newsletter if !has_content => {
             let url = profile
@@ -1034,7 +1167,13 @@ fn matter_section(
         .map(str::trim)
         .filter(|t| !t.is_empty())
         .map(typeset_plain)
-        .or_else(|| default_heading(item.kind, author));
+        .or_else(|| default_heading(item.kind, author))
+        .or_else(|| {
+            (item.kind == MatterKind::AlsoInSeries)
+                .then_some(inputs.series.own.as_ref())
+                .flatten()
+                .map(|s| typeset_plain(&format!("Also in {}", s.name.trim())))
+        });
     let heading = match layout {
         MatterLayout::Contents | MatterLayout::List | MatterLayout::Flow => heading,
         _ => None,
@@ -1057,6 +1196,9 @@ fn matter_section(
             .then(|| profile.and_then(|p| p.imprint.clone()))
             .flatten()
             .filter(|s| !s.trim().is_empty()),
+        series_line: (layout == MatterLayout::Title)
+            .then(|| series_line(inputs))
+            .flatten(),
         blocks,
     })
 }

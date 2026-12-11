@@ -377,6 +377,10 @@
         v(0.6em)
         text(font: s.heading_font, size: 1.3em, style: "italic", m.subtitle)
       }
+      if m.at("series_line", default: none) != none {
+        v(1.2em)
+        text(size: 0.95em, tracking: 0.04em, m.series_line)
+      }
       v(2.5em)
       text(size: 1.3em, smallcaps(all: true, text(tracking: 0.08em, data.author)))
     })

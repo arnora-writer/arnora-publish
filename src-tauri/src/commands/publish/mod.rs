@@ -18,6 +18,7 @@ pub mod preflight;
 pub mod preview;
 pub mod print_layout;
 pub mod print_pdf;
+pub mod series;
 pub mod typst_world;
 
 use crate::commands::library;

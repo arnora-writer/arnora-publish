@@ -182,6 +182,11 @@ before other IR work.
 
 ## Phase 12: Series
 
+**Status:** built (2026-12-11). Chris chose that books in a series list themselves on the
+Also by page and standalone books stay typed into the pen name. Book files are schema 2:
+`series` and `book_series` tables, with series text moved over from editions on first
+open. The edition's own series fields are kept only as a fallback.
+
 **Scope**
 
 - A **series** in the app library: name, books in order, and series-wide matter (a

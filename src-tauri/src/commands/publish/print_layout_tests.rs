@@ -48,6 +48,7 @@ fn inputs() -> PrintInputs {
         year: 2026,
         page_source: None,
         images: Default::default(),
+        series: Default::default(),
     }
 }
 
@@ -579,4 +580,123 @@ fn layout_json_is_compact_and_readable_by_the_template() {
         serde_json::json!({"text": "i", "i": true, "sc": true})
     );
     assert!(p.get("align").is_none());
+}
+
+fn series_inputs() -> PrintInputs {
+    let mut i = inputs();
+    let pen = i.profile.as_ref().unwrap().id;
+    let book = |id: Option<Uuid>, title: &str, n: &str| SeriesBook {
+        book_id: id,
+        title: title.into(),
+        number: Some(n.into()),
+        url: Some(format!("https://store.example/{n}")),
+    };
+    let mut own = Series::new("The Lantern Ledger".into());
+    own.pen_name_profile_id = Some(pen);
+    own.books = vec![
+        book(None, "Second Light", "2"),
+        book(Some(i.book.book_id), "The Book", "1"),
+        book(None, "Harbour Lamps", "3"),
+    ];
+    let mut other = Series::new("Northlight Tales".into());
+    other.pen_name_profile_id = Some(pen);
+    other.books = vec![book(None, "Gull Road", "1")];
+    let mut someone_else = Series::new("Not Ours".into());
+    someone_else.books = vec![book(None, "Elsewhere", "1")];
+    i.profile.as_mut().unwrap().also_by = vec![
+        AlsoByEntry {
+            title: "second light".into(),
+            ..Default::default()
+        },
+        AlsoByEntry {
+            title: "A Standalone".into(),
+            ..Default::default()
+        },
+        AlsoByEntry {
+            title: "The Book".into(),
+            ..Default::default()
+        },
+    ];
+    i.series = SeriesContext {
+        book_id: Some(i.book.book_id),
+        own: Some(own.clone()),
+        number: Some("1".into()),
+        all: vec![other, someone_else, own],
+    };
+    i
+}
+
+#[test]
+fn also_by_lists_the_pen_names_series_then_typed_books() {
+    let i = series_inputs();
+    let entries = also_by_entries(&i);
+    let got: Vec<_> = entries
+        .iter()
+        .map(|e| (e.title.as_str(), e.series.as_deref().unwrap_or("")))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("Second Light", "The Lantern Ledger, Book 2"),
+            ("Harbour Lamps", "The Lantern Ledger, Book 3"),
+            ("Gull Road", "Northlight Tales, Book 1"),
+            ("A Standalone", ""),
+        ]
+    );
+    assert_eq!(entries[0].url.as_deref(), Some("https://store.example/2"));
+    let mut none = i.clone();
+    none.profile = None;
+    assert!(also_by_entries(&none).is_empty());
+}
+
+#[test]
+fn series_pages_and_the_title_line() {
+    let mut i = series_inputs();
+    matter(&mut i, MatterKind::Title, Placement::Front, "");
+    matter(&mut i, MatterKind::AlsoInSeries, Placement::Back, "");
+    matter(&mut i, MatterKind::Newsletter, Placement::Back, "");
+    let doc = build_print_doc(&i, false);
+    let found: Vec<_> = doc
+        .sections
+        .iter()
+        .filter_map(|s| match s {
+            PrintSection::Matter {
+                series_line,
+                heading,
+                ..
+            } => Some((series_line.clone(), heading.clone())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(found[0].0.as_deref(), Some("Book 1 of The Lantern Ledger"));
+    assert_eq!(found[1].1.as_deref(), Some("Also in The Lantern Ledger"));
+    let text = body_text(&doc);
+    assert!(text.contains("Second Light\nBook 2"), "{text}");
+    assert!(
+        !text.contains("The Book\nBook 1"),
+        "the book itself isn't listed"
+    );
+    // No newsletter text or link anywhere, so that page is left out.
+    assert_eq!(found.len(), 2);
+
+    // The series' newsletter text fills an empty Newsletter page.
+    i.series.own.as_mut().unwrap().newsletter_html = Some("<p>Join the Ledger readers.</p>".into());
+    let doc = build_print_doc(&i, false);
+    assert!(body_text(&doc).contains("Join the Ledger readers."));
+
+    // Without a series, the page is left out and the edition's text decides
+    // the title line.
+    i.series = SeriesContext::default();
+    i.edition.series_name = Some("Old Series".into());
+    i.edition.series_number = None;
+    let doc = build_print_doc(&i, false);
+    let lines: Vec<_> = doc
+        .sections
+        .iter()
+        .filter_map(|s| match s {
+            PrintSection::Matter { series_line, .. } => Some(series_line.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines, [Some("Old Series".to_string())]);
 }

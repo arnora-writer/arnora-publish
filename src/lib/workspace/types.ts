@@ -109,6 +109,7 @@ export type MatterKind =
   | "epigraph"
   | "contents"
   | "also-by"
+  | "also-in-series"
   | "acknowledgments"
   | "about-author"
   | "newsletter"
@@ -193,6 +194,34 @@ export interface PenNameProfile {
   newsletter_url: string | null;
   created_at: string;
   modified_at: string;
+}
+
+/** `db::publish::series::SeriesBook` */
+export interface SeriesBook {
+  /** The book file's id, for books made in the app; `null` for a typed-in book. */
+  book_id: string | null;
+  title: string;
+  number: string | null;
+  url: string | null;
+}
+
+/** `db::publish::series::Series`, shared by every book through the app library. */
+export interface Series {
+  id: string;
+  name: string;
+  pen_name_profile_id: string | null;
+  /** `{series}` and `{number}` placeholders; `null` is the default, "" turns it off. */
+  title_line: string | null;
+  newsletter_html: string | null;
+  books: SeriesBook[];
+  created_at: string;
+  modified_at: string;
+}
+
+/** The open book's place in a series. */
+export interface BookSeries {
+  series_id: string | null;
+  series_number: string | null;
 }
 
 export interface PreviewPage {

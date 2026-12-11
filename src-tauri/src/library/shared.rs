@@ -1,4 +1,4 @@
-//! The shared preset and pen-name library.
+//! The shared preset, pen-name and series library.
 //!
 //! The writer's own presets and pen-name profiles are kept in the app library
 //! as well as in each book, so a preset made in one book shows up in the next.
@@ -42,15 +42,42 @@ pub(super) const TABLES: &str = "
     );
     CREATE TABLE IF NOT EXISTS deleted_items (
         id TEXT PRIMARY KEY,
-        kind TEXT NOT NULL CHECK (kind IN ('preset', 'pen_name')),
+        kind TEXT NOT NULL CHECK (kind IN ('preset', 'pen_name', 'series')),
         deleted_at TEXT NOT NULL
     );";
+
+/// Libraries made before series had a `deleted_items` table whose check
+/// refused series tombstones; rebuild it with the new check.
+pub(super) fn upgrade(conn: &Connection) -> Result<()> {
+    conn.execute_batch(pdb::series::SERIES_TABLE)?;
+    let sql: String = conn.query_row(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'deleted_items'",
+        [],
+        |row| row.get(0),
+    )?;
+    if !sql.contains("'series'") {
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE deleted_items RENAME TO deleted_items_old;
+             CREATE TABLE deleted_items (
+                 id TEXT PRIMARY KEY,
+                 kind TEXT NOT NULL CHECK (kind IN ('preset', 'pen_name', 'series')),
+                 deleted_at TEXT NOT NULL
+             );
+             INSERT INTO deleted_items SELECT id, kind, deleted_at FROM deleted_items_old;
+             DROP TABLE deleted_items_old;
+             COMMIT;",
+        )?;
+    }
+    Ok(())
+}
 
 /// Which kind of item a tombstone is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ItemKind {
     Preset,
     PenName,
+    Series,
 }
 
 impl ItemKind {
@@ -58,6 +85,7 @@ impl ItemKind {
         match self {
             ItemKind::Preset => "preset",
             ItemKind::PenName => "pen_name",
+            ItemKind::Series => "series",
         }
     }
 }
@@ -177,6 +205,7 @@ pub fn forget_item(lib: &Connection, kind: ItemKind, id: &uuid::Uuid) -> Result<
     let table = match kind {
         ItemKind::Preset => "presets",
         ItemKind::PenName => "pen_name_profiles",
+        ItemKind::Series => "series",
     };
     lib.execute(
         &format!("DELETE FROM {table} WHERE id = ?1"),
@@ -204,9 +233,14 @@ pub fn undelete(lib: &Connection, id: &uuid::Uuid) -> Result<()> {
 }
 
 fn in_use(book: &Connection, column: &str, id: &uuid::Uuid) -> Result<bool> {
+    let table = if column == "series_id" {
+        "book_series"
+    } else {
+        "editions"
+    };
     Ok(book
         .query_row(
-            &format!("SELECT 1 FROM editions WHERE {column} = ?1 LIMIT 1"),
+            &format!("SELECT 1 FROM {table} WHERE {column} = ?1 LIMIT 1"),
             params![id.to_string()],
             |_| Ok(()),
         )
@@ -285,6 +319,39 @@ pub fn sync_book(lib: &Connection, book: &Connection) -> Result<SyncReport> {
                 put_profile(lib, &p)?;
                 report.to_library += 1;
             }
+        }
+    }
+
+    // Series, then this book's own place in them.
+    for s in pdb::series::get_series_list(lib)? {
+        match pdb::series::get_series(book, &s.id)? {
+            Some(b) if !is_newer(&s.modified_at, &b.modified_at) => {}
+            _ => {
+                pdb::series::put_series(book, &s)?;
+                report.to_book += 1;
+            }
+        }
+    }
+    for s in pdb::series::get_series_list(book)? {
+        if is_deleted(lib, &s.id)? {
+            if !in_use(book, "series_id", &s.id)? {
+                pdb::series::delete_series(book, &s.id)?;
+                report.removed_from_book += 1;
+            }
+            continue;
+        }
+        match pdb::series::get_series(lib, &s.id)? {
+            Some(l) if !is_newer(&s.modified_at, &l.modified_at) => {}
+            _ => {
+                pdb::series::put_series(lib, &s)?;
+                report.to_library += 1;
+            }
+        }
+    }
+    for s in pdb::series::place_book_in_series(book)? {
+        if !is_deleted(lib, &s.id)? {
+            pdb::series::put_series(lib, &s)?;
+            report.to_library += 1;
         }
     }
 

@@ -18,6 +18,8 @@ import type {
   Placement,
   PreflightIssue,
   Preset,
+  Series,
+  SeriesBook,
   PresetSettings,
   PrintFlags,
   PrintKind,
@@ -358,7 +360,14 @@ export const MATTER_KINDS: MatterKindInfo[] = [
     kind: "also-by",
     label: "Also by",
     generated: false,
-    fallback: "Leave it empty to list the pen-name profile's other books.",
+    fallback:
+      "Leave it empty to list the pen name's series in reading order, then the books typed into its profile.",
+  },
+  {
+    kind: "also-in-series",
+    label: "Also in this series",
+    generated: false,
+    fallback: "Leave it empty to list the other books in this book's series, in reading order.",
   },
   { kind: "acknowledgments", label: "Acknowledgments", generated: false },
   {
@@ -371,7 +380,8 @@ export const MATTER_KINDS: MatterKindInfo[] = [
     kind: "newsletter",
     label: "Newsletter",
     generated: false,
-    fallback: "Leave it empty to point readers at the profile's newsletter link.",
+    fallback:
+      "Leave it empty to use the series' newsletter text, or else the profile's newsletter link.",
   },
   { kind: "custom", label: "Custom page", generated: false },
 ];
@@ -647,6 +657,50 @@ export function textToAlsoBy(text: string, previous: AlsoByEntry[] = []): AlsoBy
     })
     .filter((e) => e.title);
 }
+
+/** One book per line: `Title | Number | Link`. */
+export function seriesBooksToText(books: SeriesBook[]): string {
+  return books
+    .map((b) => {
+      const parts = [b.title, b.number ?? "", b.url ?? ""];
+      while (parts.length > 1 && !parts[parts.length - 1]) parts.pop();
+      return parts.join(" | ");
+    })
+    .join("\n");
+}
+
+/** Books made in the app keep their ids when their line keeps its title. */
+export function textToSeriesBooks(text: string, previous: SeriesBook[] = []): SeriesBook[] {
+  return text
+    .split("\n")
+    .map((line) => line.split("|").map((part) => part.trim()))
+    .filter(([title]) => title)
+    .map(([title, number, url]) => ({
+      book_id:
+        previous.find((p) => p.book_id && p.title.toLowerCase() === title.toLowerCase())?.book_id ??
+        null,
+      title,
+      number: number || null,
+      url: url || null,
+    }));
+}
+
+/** A new, unsaved series. */
+export function newSeries(name: string, penNameId: string | null): Series {
+  const now = new Date().toISOString();
+  return {
+    id: crypto.randomUUID(),
+    name,
+    pen_name_profile_id: penNameId,
+    title_line: null,
+    newsletter_html: null,
+    books: [],
+    created_at: now,
+    modified_at: now,
+  };
+}
+
+export const SERIES_LINE_DEFAULT = "Book {number} of {series}";
 
 export const COPYRIGHT_PLACEHOLDERS = "{year}, {pen_name}, {imprint} and {isbn}";
 

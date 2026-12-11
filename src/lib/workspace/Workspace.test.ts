@@ -6,7 +6,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import Workspace from "./Workspace.svelte";
 import { createAppState } from "$lib/app.svelte";
 import { bookFixture } from "../../test/fixtures";
-import type { Edition, MatterItem, PenNameProfile } from "./types";
+import type { BookSeries, Edition, MatterItem, PenNameProfile, Series } from "./types";
 import {
   BOOK_ID,
   book,
@@ -26,6 +26,8 @@ type Handler = (args: Record<string, unknown>) => unknown;
 let editions: Edition[];
 let matter: MatterItem[];
 let profiles: PenNameProfile[];
+let seriesList: Series[];
+let bookSeries: BookSeries;
 let calls: [string, Record<string, unknown>][];
 let overrides: Record<string, Handler>;
 let nextMatter = 0;
@@ -45,6 +47,22 @@ const handlers: Record<string, Handler> = {
   list_presets: () => presets,
   list_pen_name_profiles: () => profiles,
   list_matter_items: () => matter,
+  list_series: () => seriesList,
+  get_book_series: () => bookSeries,
+  save_series: ({ series: s }) => {
+    const next = s as Series;
+    seriesList = [...seriesList.filter((x) => x.id !== next.id), next];
+    return seriesList;
+  },
+  set_book_series: ({ value }) => {
+    bookSeries = value as BookSeries;
+    return seriesList;
+  },
+  delete_series: ({ seriesId }) => {
+    seriesList = seriesList.filter((x) => x.id !== seriesId);
+    bookSeries = { series_id: null, series_number: bookSeries.series_number };
+    return seriesList;
+  },
   create_edition: ({ name, kind }) => {
     const created = edition({
       id: `ed-${editions.length + 1}`,
@@ -170,6 +188,8 @@ beforeEach(() => {
   matter = [];
   nextMatter = 0;
   profiles = [profile()];
+  seriesList = [];
+  bookSeries = { series_id: null, series_number: null };
   calls = [];
   overrides = {};
   HTMLDialogElement.prototype.showModal = function () {
@@ -638,6 +658,124 @@ describe("Workspace", { timeout: 20000 }, () => {
     await waitFor(() =>
       expect((screen.getByLabelText("Pen-name profile") as HTMLSelectElement).value).toBe("")
     );
+  });
+
+  it("puts the book in a series and edits the series", async () => {
+    await mount();
+    expect((screen.getByLabelText("Number in series") as HTMLInputElement).disabled).toBe(true);
+    await fireEvent.click(screen.getByRole("button", { name: "New series" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save series" }));
+    expect(screen.getByText("Enter the series name to continue.")).toBeTruthy();
+    await fireEvent.input(screen.getByLabelText(/^Series name/), {
+      target: { value: "The Lantern Ledger" },
+    });
+    await fireEvent.input(screen.getByLabelText("Books in the series"), {
+      target: { value: "Harbour Lamps | 1 | https://store.example/1\nSecond Light" },
+    });
+    await fireEvent.input(screen.getByLabelText("Newsletter text"), {
+      target: { value: "Join the Ledger readers." },
+    });
+    await fireEvent.click(screen.getByLabelText("Series line on the title page"));
+    await fireEvent.click(screen.getByRole("button", { name: "Save series" }));
+    await waitFor(() => expect(called("set_book_series")).toHaveLength(1));
+    const saved = called("save_series")[0][1].series as Series;
+    expect(saved).toMatchObject({
+      name: "The Lantern Ledger",
+      pen_name_profile_id: null,
+      title_line: "",
+      newsletter_html: "<p>Join the Ledger readers.</p>",
+      books: [
+        { book_id: null, title: "Harbour Lamps", number: "1", url: "https://store.example/1" },
+        { book_id: null, title: "Second Light", number: null, url: null },
+      ],
+    });
+    // A new series takes the book in straight away.
+    expect(called("set_book_series")[0][1].value).toEqual({
+      series_id: saved.id,
+      series_number: null,
+    });
+    await waitFor(() =>
+      expect((screen.getByLabelText("Series") as HTMLSelectElement).value).toBe(saved.id)
+    );
+    await fireEvent.input(screen.getByLabelText("Number in series"), { target: { value: "2" } });
+    await waitFor(() =>
+      expect(lastOf(called("set_book_series"))?.[1].value).toEqual({
+        series_id: saved.id,
+        series_number: "2",
+      })
+    );
+
+    // Editing keeps the book where it is; the line comes back on.
+    await fireEvent.click(screen.getByRole("button", { name: "Edit series" }));
+    expect((screen.getByLabelText(/^Series name/) as HTMLInputElement).value).toBe(
+      "The Lantern Ledger"
+    );
+    await fireEvent.click(screen.getByLabelText("Series line on the title page"));
+    await fireEvent.input(screen.getByLabelText("Title page line"), {
+      target: { value: "A {series} novel" },
+    });
+    await fireEvent.change(screen.getByLabelText("Pen name"), { target: { value: "pn-1" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Save series" }));
+    await waitFor(() => expect(called("save_series")).toHaveLength(2));
+    expect(called("save_series")[1][1].series).toMatchObject({
+      title_line: "A {series} novel",
+      pen_name_profile_id: "pn-1",
+    });
+    expect(called("set_book_series")).toHaveLength(2);
+
+    // Leaving the series, then deleting it.
+    await fireEvent.change(screen.getByLabelText("Series"), { target: { value: "" } });
+    await waitFor(() =>
+      expect(lastOf(called("set_book_series"))?.[1].value).toEqual({
+        series_id: null,
+        series_number: "2",
+      })
+    );
+    await fireEvent.change(screen.getByLabelText("Series"), { target: { value: saved.id } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit series" })).toBeTruthy());
+    await fireEvent.click(screen.getByRole("button", { name: "Edit series" }));
+    await fireEvent.click(screen.getByRole("button", { name: "Delete series" }));
+    await waitFor(() => expect(called("delete_series")).toHaveLength(1));
+    await waitFor(() =>
+      expect((screen.getByLabelText("Series") as HTMLSelectElement).value).toBe("")
+    );
+  });
+
+  it("reports series failures", async () => {
+    seriesList = [
+      {
+        id: "sr-1",
+        name: "Northlight Tales",
+        pen_name_profile_id: "pn-1",
+        title_line: null,
+        newsletter_html: null,
+        books: [{ book_id: "book-1", title: "The Bakery", number: "1", url: null }],
+        created_at: "",
+        modified_at: "",
+      },
+    ];
+    bookSeries = { series_id: "sr-1", series_number: "1" };
+    overrides.save_series = () => {
+      throw "full";
+    };
+    overrides.delete_series = () => {
+      throw "locked";
+    };
+    overrides.set_book_series = () => {
+      throw "nope";
+    };
+    await mount();
+    expect((screen.getByLabelText("Number in series") as HTMLInputElement).value).toBe("1");
+    await fireEvent.input(screen.getByLabelText("Number in series"), { target: { value: "3" } });
+    await screen.findByText(/Couldn't change the book's series: nope/);
+    await fireEvent.click(screen.getByRole("button", { name: "Edit series" }));
+    expect((screen.getByLabelText("Books in the series") as HTMLTextAreaElement).value).toBe(
+      "The Bakery | 1"
+    );
+    await fireEvent.click(screen.getByRole("button", { name: "Save series" }));
+    await screen.findByText(/Couldn't save the series: full/);
+    await fireEvent.click(screen.getByRole("button", { name: "Delete series" }));
+    await screen.findByText(/Couldn't delete the series: locked/);
   });
 
   it("reports pen-name profile failures", async () => {
