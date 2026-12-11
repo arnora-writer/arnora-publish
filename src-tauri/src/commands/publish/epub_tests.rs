@@ -1096,7 +1096,8 @@ fn ebook_preflight_turns_warnings_into_issues_and_blocks_a_bad_isbn() {
 fn with_print_edition(isbn: Option<&str>) -> (Connection, Uuid, Uuid) {
     let (conn, book_id) = setup();
     seed(&conn, book_id);
-    let mut print = create_edition_in(&conn, &book_id, "Paperback", EditionKind::Paperback).unwrap();
+    let mut print =
+        create_edition_in(&conn, &book_id, "Paperback", EditionKind::Paperback).unwrap();
     print.trim_size = Some("5x8".into());
     print.isbn = isbn.map(String::from);
     update_edition(&conn, &print).unwrap();
@@ -1120,9 +1121,9 @@ fn print_page_numbers_come_from_the_chosen_print_edition() {
     assert!(pkg.warnings.iter().all(|w| !w.contains("page numbers")));
     assert!(pkg.nav.contains("<nav epub:type=\"page-list\""));
     // Page 1 is the first part page; chapter one starts on the next.
-    assert!(doc(&pkg, "part-01")
-        .body
-        .contains("<span epub:type=\"pagebreak\" role=\"doc-pagebreak\" id=\"page-1\" aria-label=\"1\">"));
+    assert!(doc(&pkg, "part-01").body.contains(
+        "<span epub:type=\"pagebreak\" role=\"doc-pagebreak\" id=\"page-1\" aria-label=\"1\">"
+    ));
     assert!(doc(&pkg, "chapter-001")
         .body
         .contains("id=\"page-2\" aria-label=\"2\""));
@@ -1181,7 +1182,9 @@ fn the_guide_repeats_the_landmarks_for_epub_2_readers() {
     assert!(pkg
         .opf
         .contains("<reference type=\"text\" title=\"Start reading\" href=\"part-01.xhtml\"/>"));
-    assert!(pkg.opf.contains("<reference type=\"toc\" title=\"Contents\""));
+    assert!(pkg
+        .opf
+        .contains("<reference type=\"toc\" title=\"Contents\""));
 }
 
 #[test]

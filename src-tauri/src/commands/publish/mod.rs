@@ -609,7 +609,11 @@ fn print_page_breaks(
                 .edition
                 .isbn
                 .as_deref()
-                .map(|i| i.chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>())
+                .map(|i| {
+                    i.chars()
+                        .filter(|c| c.is_ascii_alphanumeric())
+                        .collect::<String>()
+                })
                 .filter(|i| !i.is_empty()),
         ),
         Ok(_) => (None, None),

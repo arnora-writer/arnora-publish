@@ -34,4 +34,19 @@ describe("App", () => {
     render(App);
     expect(await screen.findByRole("heading", { name: "The Lantern Ledger" })).toBeTruthy();
   });
+
+  it("shows what a drop will do while a file is dragged over", async () => {
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "get_open_book") return null;
+      return [];
+    });
+    render(App);
+    expect(screen.queryByTestId("drop-overlay")).toBeNull();
+    app.dropHint = "Drop to open this book";
+    app.dragging = true;
+    expect((await screen.findByTestId("drop-overlay")).textContent).toContain(
+      "Drop to open this book"
+    );
+    app.dragging = false;
+  });
 });

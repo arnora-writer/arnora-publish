@@ -5,6 +5,7 @@ pub mod commands;
 pub mod db;
 pub mod kindling_derived;
 pub mod library;
+pub mod menu;
 pub mod parsers;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -36,8 +37,12 @@ pub fn run() {
                     Err(e) => eprintln!("App library unavailable: {e}"),
                 }
             }
+            if let Err(e) = menu::install(app.handle()) {
+                eprintln!("The app menu couldn't be built: {e}");
+            }
             Ok(())
         })
+        .on_menu_event(|app, event| menu::handle(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::book::close_book,
@@ -83,6 +88,7 @@ pub fn run() {
             commands::publish::update_matter_item,
             commands::publish::update_pen_name_profile,
             commands::publish::update_preset,
+            menu::refresh_menu,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Arnora Publish");

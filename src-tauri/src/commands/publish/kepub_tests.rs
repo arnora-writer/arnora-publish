@@ -4,7 +4,13 @@ use super::*;
 fn sentences_split_after_end_marks_and_keep_their_spaces() {
     assert_eq!(
         sentences("She ran. \u{201C}Wait!\u{201D} he said? Yes\u{2026} fine"),
-        vec!["She ran. ", "\u{201C}Wait!\u{201D} ", "he said? ", "Yes\u{2026} ", "fine"]
+        vec![
+            "She ran. ",
+            "\u{201C}Wait!\u{201D} ",
+            "he said? ",
+            "Yes\u{2026} ",
+            "fine"
+        ]
     );
     assert_eq!(sentences("No end mark"), vec!["No end mark"]);
     assert_eq!(sentences("Trailing. "), vec!["Trailing. "]);
@@ -24,13 +30,18 @@ fn every_sentence_gets_a_numbered_kobo_span() {
 
 #[test]
 fn text_outside_paragraphs_and_skipped_elements() {
-    let out = add_kobo_spans("<div>Loose text.</div><style>p { x: y. }</style><img src=\"a.png\" alt=\"A.\"/>");
+    let out = add_kobo_spans(
+        "<div>Loose text.</div><style>p { x: y. }</style><img src=\"a.png\" alt=\"A.\"/>",
+    );
     assert_eq!(
         out,
         "<div><span class=\"koboSpan\" id=\"kobo.1.1\">Loose text.</span></div><style>p { x: y. }</style><img src=\"a.png\" alt=\"A.\"/>"
     );
     // An unclosed tag at the end is copied as it is.
-    assert_eq!(add_kobo_spans("<p>Hi</p><br"), "<p><span class=\"koboSpan\" id=\"kobo.1.1\">Hi</span></p><br");
+    assert_eq!(
+        add_kobo_spans("<p>Hi</p><br"),
+        "<p><span class=\"koboSpan\" id=\"kobo.1.1\">Hi</span></p><br"
+    );
 }
 
 #[test]

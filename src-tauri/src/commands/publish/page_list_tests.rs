@@ -30,8 +30,14 @@ fn each_folio_is_marked_once_before_the_first_block_on_it() {
     assert_eq!(labels(&breaks, (1, 0)), vec![s("page-1", "1")]);
     assert!(!breaks.contains_key(&Anchor::Block(1, 1)));
     assert_eq!(labels(&breaks, (1, 2)), vec![s("page-2", "2")]);
-    assert_eq!(labels(&breaks, (1, 3)), vec![s("page-3", "3"), s("page-4", "4")]);
-    assert_eq!(labels(&breaks, (2, 0)), vec![s("page-5", "5"), s("page-6", "6")]);
+    assert_eq!(
+        labels(&breaks, (1, 3)),
+        vec![s("page-3", "3"), s("page-4", "4")]
+    );
+    assert_eq!(
+        labels(&breaks, (2, 0)),
+        vec![s("page-5", "5"), s("page-6", "6")]
+    );
 }
 
 #[test]

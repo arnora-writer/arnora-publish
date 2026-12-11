@@ -8,6 +8,9 @@ import { BOOK_FILTERS, MANUSCRIPT_FILTERS, baseName, bookApi, suggestBookPath } 
 import { DEFAULT_SETTINGS, applyTheme, joinPath, settingsApi } from "./api/settings";
 import type { AppSettings, BookInfo, ImportOptions, RecentBook } from "./api/types";
 
+/** Work the open book's workspace should start: from the menu or a drop. */
+export type WorkspaceRequest = { kind: "update"; path: string | null } | { kind: "exportAll" };
+
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
@@ -23,6 +26,11 @@ class AppState {
   settings = $state<AppSettings>({ ...DEFAULT_SETTINGS });
   /** Which full-screen view shows: the book (or Library) or Settings. */
   screen = $state<"main" | "settings">("main");
+  /** Waiting for the workspace to pick up; it clears this when it does. */
+  workspaceRequest = $state<WorkspaceRequest | null>(null);
+  /** A file is being dragged over the window, and what dropping it does. */
+  dragging = $state(false);
+  dropHint = $state("");
 
   /** Load the open book (after a window reload) and the recent list. */
   async start() {
@@ -70,6 +78,26 @@ class AppState {
       console.error("list_recent_books failed", e);
       this.recent = [];
     }
+    // The menu's Open Recent and book items follow the same changes.
+    try {
+      await bookApi.refreshMenu();
+    } catch (e) {
+      console.error("refresh_menu failed", e);
+    }
+  }
+
+  /** Ask the open book's workspace to run Update manuscript or Export all. */
+  requestWorkspace(request: WorkspaceRequest) {
+    if (!this.book) return;
+    this.screen = "main";
+    this.workspaceRequest = request;
+  }
+
+  /** Show the import preview for a manuscript at `path`. */
+  importFrom(path: string) {
+    this.error = "";
+    this.screen = "main";
+    this.importPath = path;
   }
 
   clearError() {
@@ -85,10 +113,7 @@ class AppState {
         directory: false,
         filters: MANUSCRIPT_FILTERS,
       });
-      if (typeof picked === "string") {
-        this.error = "";
-        this.importPath = picked;
-      }
+      if (typeof picked === "string") this.importFrom(picked);
     } catch (e) {
       this.error = `Couldn't open the file picker: ${message(e)}`;
     }

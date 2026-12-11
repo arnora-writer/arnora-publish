@@ -51,6 +51,10 @@ export interface EbookSettings {
   accessibility_summary: string | null;
   /** The store this EPUB is tuned for. Older editions have none: generic. */
   store?: Store;
+  /** A print edition whose page numbers go in the EPUB's page list. */
+  page_numbers_from?: string | null;
+  /** Also write a Kobo sideload copy (`.kepub.epub`). */
+  kobo_copy?: boolean;
 }
 
 /** `db::publish::Store` */
@@ -282,6 +286,8 @@ export interface EpubReport {
   epubcheck: EpubCheckReport | null;
   /** How to install EPUBCheck, when it isn't installed. */
   epubcheckHint: string | null;
+  /** The Kobo sideload copy, when the edition asks for one. */
+  koboPath?: string | null;
 }
 
 export interface EpubCheckStatus {

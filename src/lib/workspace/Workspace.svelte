@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { revealItemInDir } from "@tauri-apps/plugin-opener";
   import { Button, Field, Notice } from "$lib/ui";
   import { open as openDialog, save } from "@tauri-apps/plugin-dialog";
@@ -47,6 +47,22 @@
   const bookId = $derived(info.book.id);
   const bookTitle = $derived(info.book.title);
   let updating = $state(false);
+  let updateFrom = $state<string | null>(null);
+
+  // Update manuscript and Export all, asked for from the menu or a drop.
+  $effect(() => {
+    const request = app.workspaceRequest;
+    if (!request) return;
+    untrack(() => {
+      app.workspaceRequest = null;
+      if (request.kind === "exportAll") {
+        void exportAll();
+      } else {
+        updateFrom = request.path;
+        updating = true;
+      }
+    });
+  });
 
   type SectionId = "setup" | "matter" | "design" | "page";
   const SECTIONS: { id: SectionId; label: string; description: string; printOnly?: boolean }[] = [
@@ -369,8 +385,13 @@
         <Button variant="secondary" disabled={exporting} onclick={exportAll}>Export all…</Button>
       {/if}
       {#if info.source}
-        <Button variant="secondary" disabled={exporting} onclick={() => (updating = true)}
-          >Update manuscript…</Button
+        <Button
+          variant="secondary"
+          disabled={exporting}
+          onclick={() => {
+            updateFrom = null;
+            updating = true;
+          }}>Update manuscript…</Button
         >
       {/if}
       <Button variant="ghost" disabled={exporting} onclick={openSettings}>Settings</Button>
@@ -474,6 +495,7 @@
               {edition}
               {profiles}
               {bookTitle}
+              printEditions={editions.filter((e) => isPrint(e.kind))}
               onChange={change}
               onProfilesChanged={profilesChanged}
               onError={fail}
@@ -576,6 +598,11 @@
                 {epubReport.epubcheckHint}
               {/if}
             </p>
+            {#if epubReport.koboPath}
+              <p class="ws-help" data-testid="kobo-copy">
+                Kobo sideload copy: <code>{epubReport.koboPath}</code>
+              </p>
+            {/if}
           {/if}
           <div class="pw-export">
             {#if print}
@@ -609,7 +636,12 @@
   {/if}
 </div>
 
-<UpdateManuscriptDialog bind:open={updating} {info} onUpdated={manuscriptUpdated} />
+<UpdateManuscriptDialog
+  bind:open={updating}
+  {info}
+  fromPath={updateFrom}
+  onUpdated={manuscriptUpdated}
+/>
 <ExportAllDialog bind:open={showAll} report={allReport} onReveal={reveal} />
 
 <style>

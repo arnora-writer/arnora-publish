@@ -12,9 +12,9 @@
 //! begins in the middle of a paragraph is marked at the next paragraph, so
 //! the numbers are accurate to the paragraph, as most retail EPUBs are.
 
+use super::platform::platform_for;
 use super::print_layout::PrintInputs;
 use super::print_pdf::{lay_out, Layout};
-use super::platform::platform_for;
 use std::collections::HashMap;
 use typst::foundations::{Label, Selector, Value};
 use typst::introspection::{Introspector, MetadataElem};
@@ -67,14 +67,14 @@ pub fn page_marks(layout: &Layout) -> Vec<PageMark> {
             let Value::Dict(info) = &content.to_packed::<MetadataElem>()?.value else {
                 return None;
             };
-            let num = |key: &str| usize::try_from(int(&info, key)?).ok();
+            let num = |key: &str| usize::try_from(int(info, key)?).ok();
             let anchor = match num("part") {
                 Some(part) => Anchor::Part(part),
                 None => Anchor::Block(num("c")?, num("b")?),
             };
             Some(PageMark {
                 anchor,
-                folio: int(&info, "n")?,
+                folio: int(info, "n")?,
             })
         })
         .collect()

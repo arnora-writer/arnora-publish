@@ -15,3 +15,13 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openPath: vi.fn(),
   revealItemInDir: vi.fn(),
 }));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(async () => () => {}),
+}));
+
+vi.mock("@tauri-apps/api/webview", () => ({
+  getCurrentWebview: vi.fn(() => ({
+    onDragDropEvent: vi.fn(async () => () => {}),
+  })),
+}));
