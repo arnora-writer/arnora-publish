@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-11
 
 ### Features
 
@@ -18,6 +18,10 @@
   your front art, back art or colour, back cover text, spine title, logo and author
   photo. The barcode area is left blank. Preflight checks art resolution, cropping,
   colour mode, spine text and whether the back text fits. Export all includes covers.
+- Page review: preflight problems are marked on their pages in the print preview.
+  Jump to a problem from the preflight list, step through them, or filter them to
+  errors only. A scene break lost at the top of a page can be given its ornament in
+  one click.
 - EPUBs repeat their landmarks in an EPUB 2 guide, so stores and readers that still
   read it (Google Play Books for its sample) start at the first chapter.
 

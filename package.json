@@ -1,6 +1,6 @@
 {
   "name": "arnora-publish",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn a finished manuscript into upload-ready print PDFs and retail EPUBs. Offline, no AI.",
   "type": "module",
   "private": true,
