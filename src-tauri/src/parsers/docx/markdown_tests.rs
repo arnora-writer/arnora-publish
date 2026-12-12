@@ -610,7 +610,7 @@ fn yaml_author_wins_over_the_title_page() {
 }
 
 #[test]
-fn a_markdown_manuscript_that_opens_with_a_picture_has_a_cover() {
+fn a_markdown_manuscript_that_opens_with_a_picture_has_a_title_page_or_cover() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("cover.png"),
@@ -624,6 +624,15 @@ fn a_markdown_manuscript_that_opens_with_a_picture_has_a_cover() {
     )
     .unwrap();
     let parsed = super::super::parse_manuscript(&path, None).unwrap();
+    // By default it is the title page.
+    assert_eq!(parsed.cover, None);
+    assert_eq!(parsed.matter[0].kind, MatterKind::Title);
+    assert!(parsed.matter[0].content_html.starts_with("<figure>"));
+    let options = DocxOptions {
+        cover_picture: super::super::CoverPicture::Cover,
+        ..DocxOptions::default()
+    };
+    let parsed = super::super::parse_manuscript(&path, Some(&options)).unwrap();
     let cover = parsed.cover.expect("the opening picture is the cover");
     assert_eq!(parsed.images.len(), 1);
     assert_eq!(parsed.images[0].id, cover);

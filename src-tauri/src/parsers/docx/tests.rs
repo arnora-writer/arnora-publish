@@ -912,6 +912,10 @@ fn matter_between_chapters_keeps_its_usual_place() {
 /// A Word file that opens with a page holding only a picture, anchored the
 /// way Google Docs writes it, inside an empty Heading 1 with a page break.
 fn cover_docx(before: &str, about_photo: bool) -> Vec<u8> {
+    cover_docx_with(before, "", about_photo)
+}
+
+fn cover_docx_with(before: &str, after_picture: &str, about_photo: bool) -> Vec<u8> {
     let anchored = drawing("rIdImg", "", 5_100_761)
         .replace("<wp:inline", "<wp:anchor")
         .replace("</wp:inline>", "</wp:anchor>");
@@ -925,6 +929,7 @@ fn cover_docx(before: &str, about_photo: bool) -> Vec<u8> {
         format!(
             r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:br w:type="page"/></w:r>{anchored}</w:p>"#
         ),
+        after_picture.to_string(),
         p("Heading1", "Dedication"),
         p("", "For the keepers of small lights."),
         p("Heading1", "Chapter One"),
@@ -955,12 +960,23 @@ fn cover_docx(before: &str, about_photo: bool) -> Vec<u8> {
     ])
 }
 
+/// The opening picture, then a title page written as text.
+fn cover_docx_after_title() -> Vec<u8> {
+    let title = [
+        p("Heading1", "Title Page"),
+        p("", "The Lantern Ledger"),
+        p("", "Mara Quill"),
+    ]
+    .concat();
+    cover_docx_with("", &title, false)
+}
+
 #[test]
-fn a_picture_alone_on_the_first_page_is_the_cover() {
+fn a_picture_alone_on_the_first_page_is_the_title_page() {
     let parsed = parse(&cover_docx("", false), None);
-    let cover = parsed.cover.expect("the opening picture is the cover");
-    let image = parsed.images.iter().find(|i| i.id == cover).unwrap();
-    assert_eq!(image.name, "cover.png");
+    assert_eq!(parsed.cover, None);
+    let id = parsed.images[0].id;
+    assert_eq!(parsed.images[0].name, "cover.png");
     assert_eq!(
         parsed.preview.cover_picture,
         Some(super::FoundPicture {
@@ -973,12 +989,50 @@ fn a_picture_alone_on_the_first_page_is_the_cover() {
     assert_eq!(parsed.preview.front_matter_paragraphs, 0);
     assert!(!parsed.chapters.iter().any(|c| c.title == "Front Matter"));
     assert!(!parsed.scenes.iter().any(|s| s.html.contains("<figure>")));
-    let kinds: Vec<_> = parsed.matter.iter().map(|m| (m.kind, m.position)).collect();
+    let kinds: Vec<_> = parsed
+        .matter
+        .iter()
+        .map(|m| (m.kind, m.placement, m.position))
+        .collect();
     assert_eq!(
         kinds,
-        [(MatterKind::Dedication, 0), (MatterKind::AboutAuthor, 0)]
+        [
+            (MatterKind::Title, Placement::Front, 0),
+            (MatterKind::Dedication, Placement::Front, 1),
+            (MatterKind::AboutAuthor, Placement::Back, 0)
+        ]
     );
-    assert_eq!(parsed.preview.options.cover_picture, CoverPicture::Cover);
+    assert!(parsed.matter[0]
+        .content_html
+        .contains(&format!("asset:{id}")));
+    assert_eq!(
+        parsed.preview.options.cover_picture,
+        CoverPicture::TitlePage
+    );
+}
+
+#[test]
+fn a_title_page_picture_fills_a_title_page_found_in_the_text() {
+    let parsed = parse(&cover_docx_after_title(), None);
+    let titles: Vec<_> = parsed
+        .matter
+        .iter()
+        .filter(|m| m.kind == MatterKind::Title)
+        .collect();
+    assert_eq!(titles.len(), 1);
+    assert!(titles[0].content_html.starts_with("<figure>"));
+}
+
+#[test]
+fn the_opening_picture_can_be_the_cover() {
+    let options = DocxOptions {
+        cover_picture: CoverPicture::Cover,
+        ..DocxOptions::default()
+    };
+    let parsed = parse(&cover_docx("", false), Some(&options));
+    let cover = parsed.cover.expect("the opening picture is the cover");
+    assert!(parsed.images.iter().any(|i| i.id == cover));
+    assert_eq!(parsed.matter[0].kind, MatterKind::Dedication);
 }
 
 #[test]

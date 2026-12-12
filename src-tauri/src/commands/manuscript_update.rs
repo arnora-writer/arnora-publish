@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::book::{book_info, BookInfo};
 use super::state::{AppState, OpenBook};
-use crate::db::publish::{self as pdb, MatterItem, MatterKind};
+use crate::db::publish::{self as pdb, MatterItem, MatterKind, Placement};
 use crate::db::{self, Chapter, Scene, Source};
 use crate::parsers::docx::{DocxOptions, ParsedDocx};
 use crate::parsers::{self, source_hash};
@@ -208,31 +208,70 @@ struct Plan {
     scenes_to_insert: Vec<Scene>,
     scenes_to_delete: Vec<Uuid>,
     matter_to_insert: Vec<MatterItem>,
+    matter_to_fill: Vec<MatterFill>,
 }
+
+/// A matter page to fill with new content: its id and the content.
+type MatterFill = (Uuid, String);
 
 /// The manuscript's matter pages, for a book that has no front or back
 /// matter yet (one imported before matter was detected). A book with pages
 /// keeps exactly the ones the writer chose, so a page deleted on purpose
-/// doesn't come back with every update.
+/// doesn't come back with every update. The exception is a picture page
+/// (a title page picture, a frontispiece) whose picture is new to the book:
+/// it is added, and a title page picture fills a text title page.
+/// Returns the pages to add and the (id, content) of pages to fill.
 fn new_matter(
     conn: &Connection,
     book_id: &Uuid,
     parsed: &ParsedDocx,
-) -> CmdResult<Vec<MatterItem>> {
-    if !pdb::get_matter_items(conn, book_id)
-        .map_err(err)?
-        .is_empty()
-    {
-        return Ok(Vec::new());
+) -> CmdResult<(Vec<MatterItem>, Vec<MatterFill>)> {
+    let existing = pdb::get_matter_items(conn, book_id).map_err(err)?;
+    let mine = |item: &MatterItem| MatterItem {
+        book_id: *book_id,
+        ..item.clone()
+    };
+    if existing.is_empty() {
+        return Ok((parsed.matter.iter().map(mine).collect(), Vec::new()));
     }
-    Ok(parsed
-        .matter
+    let known: Vec<String> = db::get_assets(conn, book_id)
+        .map_err(err)?
+        .into_iter()
+        .map(|(id, _)| format!("asset:{id}"))
+        .collect();
+    let first_front = existing
         .iter()
-        .map(|item| MatterItem {
-            book_id: *book_id,
-            ..item.clone()
-        })
-        .collect())
+        .filter(|m| m.placement == Placement::Front)
+        .map(|m| m.position)
+        .min()
+        .unwrap_or(0);
+    let mut added = Vec::new();
+    let mut filled = Vec::new();
+    for item in &parsed.matter {
+        let pictures: Vec<&str> = item
+            .content_html
+            .match_indices("asset:")
+            .map(|(i, _)| &item.content_html[i..(i + 42).min(item.content_html.len())])
+            .collect();
+        let picture_page = item.content_html.starts_with("<figure>")
+            && !pictures.is_empty()
+            && pictures.iter().all(|p| !known.iter().any(|k| k == p));
+        if !picture_page {
+            continue;
+        }
+        let empty_title = existing
+            .iter()
+            .find(|m| m.kind == MatterKind::Title && m.content_html.trim().is_empty());
+        match (item.kind, empty_title) {
+            (MatterKind::Title, Some(title)) => filled.push((title.id, item.content_html.clone())),
+            _ => {
+                let mut page = mine(item);
+                page.position = first_front - 1 - added.len() as i32;
+                added.push(page);
+            }
+        }
+    }
+    Ok((added, filled))
 }
 
 fn count(n: usize) -> u32 {
@@ -255,6 +294,7 @@ fn plan(
         |(a, _), (b, _)| a.is_part == b.is_part,
     );
 
+    let (matter_to_insert, matter_to_fill) = new_matter(conn, book_id, parsed)?;
     let mut plan = Plan {
         summary: ManuscriptUpdate {
             source_path: source_path.display().to_string(),
@@ -275,7 +315,8 @@ fn plan(
         scenes_to_update: Vec::new(),
         scenes_to_insert: Vec::new(),
         scenes_to_delete: Vec::new(),
-        matter_to_insert: new_matter(conn, book_id, parsed)?,
+        matter_to_insert,
+        matter_to_fill,
     };
     plan.summary.matter_added = plan
         .matter_to_insert
@@ -284,6 +325,10 @@ fn plan(
             kind: m.kind,
             title: m.title.clone(),
         })
+        .chain(plan.matter_to_fill.iter().map(|_| AddedMatter {
+            kind: MatterKind::Title,
+            title: None,
+        }))
         .collect();
     let mut old_used = vec![false; old.len()];
     let order: Vec<usize> = chapter_match.iter().flatten().copied().collect();
@@ -476,6 +521,9 @@ pub fn apply_update(
     }
     for item in &plan.matter_to_insert {
         pdb::insert_matter_item_in(&tx, item).map_err(err)?;
+    }
+    for (id, html) in &plan.matter_to_fill {
+        pdb::set_matter_content_in(&tx, id, html).map_err(err)?;
     }
     let new_source = Source {
         kind: parsed.source_kind,

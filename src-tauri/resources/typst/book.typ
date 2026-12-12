@@ -429,7 +429,12 @@
   mark-start((kind: "matter", title: m.at("title", default: ""), heads: m.heads, folio: m.folio, folios: m.folios))
   if m.at("reset_folio", default: false) { counter(page).update(1) }
   let display = m.layout
-  if display == "title" {
+  if display == "title" and m.blocks.len() > 0 {
+    // A title page picture from the manuscript.
+    v(1fr)
+    align(center, blocks(m.blocks))
+    v(1fr)
+  } else if display == "title" {
     set par(justify: false)
     v(1fr)
     align(center, {

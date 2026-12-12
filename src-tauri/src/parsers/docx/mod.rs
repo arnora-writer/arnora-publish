@@ -82,19 +82,21 @@ pub struct DocxOptions {
     /// Sections missing here use the detected role.
     pub section_roles: BTreeMap<String, SectionRole>,
     /// What a picture alone at the very start of the manuscript (before any
-    /// text) becomes. An EPUB's own cover image counts as one.
+    /// text) becomes. An EPUB's own cover image is always the book's cover.
     pub cover_picture: CoverPicture,
 }
 
 /// What a picture that opens the manuscript, with no text before it,
-/// becomes. Printers take the cover as its own file, so by default it is the
-/// book's cover, not a page.
+/// becomes. Ebooks usually open with the colour cover and then a black and
+/// white title page picture, so by default it is the book's title page.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum CoverPicture {
+    /// The title page: the picture stands in for the generated one.
+    #[default]
+    TitlePage,
     /// The ebook cover and the print cover's front art, for every edition
     /// that hasn't chosen its own.
-    #[default]
     Cover,
     /// A full-page picture in the front matter.
     Page,
@@ -768,19 +770,6 @@ pub(crate) fn file_stem(path: &Path) -> String {
         .to_string()
 }
 
-/// A figure paragraph showing image `id`.
-fn figure_of(id: uuid::Uuid, alt: &str) -> Paragraph {
-    Paragraph {
-        kind: ParaKind::Figure,
-        pieces: vec![Piece::Image(read::ImageRef {
-            id,
-            alt: alt.to_string(),
-            width_in: None,
-            caption: None,
-        })],
-    }
-}
-
 /// Take the picture the manuscript opens with out of the text before the
 /// first chapter: a figure (and its caption) with no text before it.
 /// Returns its image id, figure and caption.
@@ -804,6 +793,16 @@ fn leading_picture(
     let figure = figure.clone();
     front.drain(..end);
     Some((id, figure, caption))
+}
+
+/// Put a front matter page of `kind` first, moving the others along.
+fn insert_first(items: &mut Vec<MatterItem>, book_id: uuid::Uuid, kind: MatterKind, html: String) {
+    for other in items.iter_mut().filter(|m| m.placement == Placement::Front) {
+        other.position += 1;
+    }
+    let mut item = MatterItem::new(book_id, kind, Placement::Front, 0);
+    item.content_html = html;
+    items.insert(0, item);
 }
 
 fn found_picture(image: &ImportedImage) -> Option<FoundPicture> {
@@ -940,35 +939,32 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         matter_items.push(item);
     }
 
-    // A picture alone before any text opens the book: its cover, unless the
-    // writer chose a picture page or to leave it out. An EPUB names its
-    // cover apart from the text.
+    // An EPUB names its cover apart from the text: that is the book's cover.
+    // A picture alone before any text is usually the title page; the writer
+    // can make it the cover, a picture page, or leave it out.
     let mut front = outline.front.clone();
-    let lead = match &analysis.cover {
-        Some(image) => Some((image.id, figure_of(image.id, ""), None)),
-        None => leading_picture(&mut front),
-    };
-    let mut cover = None;
+    let mut cover = analysis.cover.as_ref().map(|image| image.id);
     let mut cover_picture = None;
-    if let Some((id, figure, caption)) = lead {
+    if let Some((id, figure, caption)) = leading_picture(&mut front) {
         cover_picture = analysis
             .images
             .iter()
-            .chain(analysis.cover.as_ref())
             .find(|i| i.id == id)
             .and_then(found_picture);
+        let html = figure_html(&figure, caption.as_ref());
         match options.cover_picture {
+            CoverPicture::TitlePage => {
+                match matter_items
+                    .iter_mut()
+                    .find(|m| m.kind == MatterKind::Title)
+                {
+                    Some(title) => title.content_html = html,
+                    None => insert_first(&mut matter_items, book.id, MatterKind::Title, html),
+                }
+            }
             CoverPicture::Cover => cover = Some(id),
             CoverPicture::Page => {
-                let mut item = MatterItem::new(book.id, MatterKind::Custom, Placement::Front, 0);
-                item.content_html = figure_html(&figure, caption.as_ref());
-                for other in matter_items
-                    .iter_mut()
-                    .filter(|m| m.placement == Placement::Front)
-                {
-                    other.position += 1;
-                }
-                matter_items.insert(0, item);
+                insert_first(&mut matter_items, book.id, MatterKind::Custom, html)
             }
             CoverPicture::Skip => {}
         }

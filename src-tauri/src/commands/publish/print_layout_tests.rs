@@ -759,3 +759,39 @@ fn a_picture_on_a_matter_page_is_placed_and_its_file_handed_over() {
     assert!(placed, "the picture page shows its picture");
     assert!(doc.files.iter().any(|(name, _)| *name == file));
 }
+
+#[test]
+fn a_title_page_picture_replaces_the_generated_title_page() {
+    let mut i = inputs();
+    let id = Uuid::new_v4();
+    let image = BookImage::from_bytes(crate::test_images::png(20, 30, (5, 5, 5))).unwrap();
+    let file = image.file_name(&id);
+    i.images.insert(id, image);
+    i.book.sections.push(chapter(1, "One", "<p>Text.</p>"));
+    matter(
+        &mut i,
+        MatterKind::Title,
+        Placement::Front,
+        &format!("<figure><img src=\"asset:{id}\" alt=\"\"/></figure>"),
+    );
+    let doc = build_print_doc(&i, false);
+    let Some(PrintSection::Matter {
+        layout,
+        blocks,
+        folio,
+        ..
+    }) = doc.sections.first()
+    else {
+        panic!("expected the title page first");
+    };
+    assert_eq!(*layout, MatterLayout::Title);
+    assert!(!folio);
+    assert!(matches!(&blocks[..], [PrintBlock::Image { file: f, .. }] if *f == file));
+    assert!(doc.files.iter().any(|(name, _)| *name == file));
+    // Without a picture the title page is generated, with no blocks.
+    i.matter[0].content_html.clear();
+    let doc = build_print_doc(&i, false);
+    assert!(
+        matches!(doc.sections.first(), Some(PrintSection::Matter { layout: MatterLayout::Title, blocks, .. }) if blocks.is_empty())
+    );
+}

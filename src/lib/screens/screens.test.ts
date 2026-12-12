@@ -6,6 +6,7 @@ import { createAppState } from "$lib/app.svelte";
 import ImportDialog from "./ImportDialog.svelte";
 import Library from "./Library.svelte";
 import { bookFixture, previewFixture, recentFixture } from "../../test/fixtures";
+import type { ImportOptions } from "$lib/api/types";
 
 const mockedInvoke = vi.mocked(invoke);
 const mockedSave = vi.mocked(save);
@@ -170,20 +171,25 @@ describe("ImportDialog", () => {
   });
 
   it("asks what the picture on the first page becomes", async () => {
-    mockedInvoke.mockImplementation(async () =>
-      previewFixture({
+    mockedInvoke.mockImplementation(async (_cmd: string, args?: unknown) => {
+      const preview = previewFixture({
         cover_picture: { name: "cover.png", width_px: 1024, height_px: 1536 },
-      })
-    );
+      });
+      const options = (args as { options?: ImportOptions | null })?.options;
+      return options ? { ...preview, options } : preview;
+    });
     const app = createAppState();
     render(ImportDialog, { app });
     app.importPath = "/books/ledger.docx";
     const select = (await screen.findByLabelText(
       "The picture on the first page"
     )) as HTMLSelectElement;
-    expect(select.value).toBe("cover");
-    expect(screen.getByText(/cover\.png, 1024 × 1536 px/)).toBeTruthy();
+    expect(select.value).toBe("title_page");
+    expect(
+      screen.getByText(/cover\.png, 1024 × 1536 px\. It takes the place of the text title page/)
+    ).toBeTruthy();
     await fireEvent.change(select, { target: { value: "page" } });
+    expect(await screen.findByText(/a page of its own/)).toBeTruthy();
     await waitFor(() =>
       expect(mockedInvoke).toHaveBeenLastCalledWith(
         "preview_manuscript_import",

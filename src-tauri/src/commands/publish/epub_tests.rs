@@ -1296,3 +1296,36 @@ fn the_books_series_wins_and_lists_its_other_books() {
     assert!(all.contains("Also in Northlight Tales"));
     assert!(all.contains("href=\"https://store.example/gull\""));
 }
+
+#[test]
+fn a_title_page_picture_is_the_ebooks_title_page() {
+    let (conn, book_id) = setup();
+    seed(&conn, book_id);
+    let image = crate::db::ImportedImage::new("title.png", tiny_png(20, 30)).unwrap();
+    crate::db::sync_assets(&conn, &book_id, std::slice::from_ref(&image)).unwrap();
+    let mut title = crate::db::publish::get_matter_items(&conn, &book_id)
+        .unwrap()
+        .into_iter()
+        .find(|m| m.kind == MatterKind::Title)
+        .unwrap();
+    title.content_html = format!(
+        "<figure><img src=\"asset:{}\" alt=\"The Lantern Ledger\"/></figure>",
+        image.id
+    );
+    crate::db::publish::update_matter_item(&conn, &title).unwrap();
+    let id = epub_edition(&conn, book_id, |_| {});
+    let pkg = build_epub_package(&gather_inputs(&conn, &id, YEAR).unwrap(), MODIFIED).unwrap();
+    let page = doc(&pkg, "front-01");
+    assert_eq!(page.title, "Title Page");
+    assert!(
+        page.body.contains("class=\"titlepage picture\""),
+        "{}",
+        page.body
+    );
+    assert!(
+        page.body.contains(&format!("images/{}.png", image.id)),
+        "{}",
+        page.body
+    );
+    assert!(!page.body.contains("<h1>"), "{}", page.body);
+}

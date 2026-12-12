@@ -353,7 +353,16 @@ fn a_manuscript_that_opens_with_a_picture_gives_every_edition_a_cover() {
         "![Cover](cover.png)\n\n# Chapter One\n\nThe lamp was lit.\n\n# Chapter Two\n\nIt went out.\n",
     )
     .unwrap();
-    let open = create_book(&source, &dir.path().join("ledger.arnorabook"), None).unwrap();
+    let cover_option = crate::parsers::docx::DocxOptions {
+        cover_picture: crate::parsers::docx::CoverPicture::Cover,
+        ..Default::default()
+    };
+    let open = create_book(
+        &source,
+        &dir.path().join("ledger.arnorabook"),
+        Some(&cover_option),
+    )
+    .unwrap();
     let info = book_info(&open.path, &open.conn).unwrap();
     let found = info
         .cover_picture

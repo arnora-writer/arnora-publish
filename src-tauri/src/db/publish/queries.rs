@@ -308,6 +308,15 @@ pub fn insert_matter_item_in(tx: &Connection, item: &MatterItem) -> Result<()> {
     set_matter_editions(tx, item)
 }
 
+/// Replace one item's content only, inside the caller's transaction.
+pub fn set_matter_content_in(tx: &Connection, id: &Uuid, content_html: &str) -> Result<()> {
+    tx.execute(
+        "UPDATE matter_items SET content_html = ?2, modified_at = ?3 WHERE id = ?1",
+        params![id.to_string(), content_html, now()],
+    )?;
+    Ok(())
+}
+
 /// Update kind, placement, title, content and edition membership. Moving an
 /// item between front and back keeps its position number; call
 /// [`reorder_matter_items`] afterwards to place it.
