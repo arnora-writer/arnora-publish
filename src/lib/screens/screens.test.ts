@@ -157,6 +157,18 @@ describe("ImportDialog", () => {
     );
   });
 
+  it("titles an EPUB import and says how its scene breaks are found", async () => {
+    mockedInvoke.mockImplementation(async (cmd: string) => {
+      if (cmd === "preview_manuscript_import") return previewFixture();
+      return [];
+    });
+    const app = createAppState();
+    render(ImportDialog, { app });
+    app.importPath = "/books/ledger.epub";
+    expect(await screen.findByText("New book from an EPUB")).toBeTruthy();
+    expect(screen.getByText(/ornaments and lines such as \*\*\*/)).toBeTruthy();
+  });
+
   it("offers to keep front matter in Markdown and reports a bad file", async () => {
     mockedInvoke.mockImplementation(async (_cmd: string, args?: unknown) => {
       const path = (args as { path?: string })?.path;

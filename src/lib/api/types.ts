@@ -16,7 +16,7 @@ export interface BookMeta {
   modified_at: string;
 }
 
-export type SourceKind = "docx" | "markdown" | "scrivener";
+export type SourceKind = "docx" | "markdown" | "scrivener" | "epub";
 
 /** `db::book::Source` */
 export interface Source {

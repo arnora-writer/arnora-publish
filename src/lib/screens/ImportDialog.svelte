@@ -31,6 +31,7 @@
     docx: "New book from a Word document",
     markdown: "New book from Markdown",
     scrivener: "New book from a Scrivener project",
+    epub: "New book from an EPUB",
   };
 
   let open = $state(false);
@@ -194,7 +195,11 @@
             onChange={(v) => change({ blank_line_break: Number(v) })}
           />
         </div>
-        <p class="text-sm text-ink-muted">Lines such as ***, # and ⁂ always start a new scene.</p>
+        <p class="text-sm text-ink-muted">
+          {kind === "epub"
+            ? "Section breaks, ornaments and lines such as *** always start a new scene."
+            : "Lines such as ***, # and ⁂ always start a new scene."}
+        </p>
         {#if preview.front_matter_paragraphs > 0}
           <Checkbox
             label="Keep the text before the first chapter"

@@ -50,8 +50,8 @@
     </Button>
   </section>
   <p class="-mt-5 text-sm text-ink-muted">
-    Reads Word and Google Docs files (.docx), Markdown, and Scrivener 3 projects. Your manuscript is
-    never changed.
+    Reads Word and Google Docs files (.docx), Markdown, Scrivener 3 projects and EPUB ebooks without
+    DRM. Your manuscript is never changed.
   </p>
 
   <section aria-labelledby="recent-title" class="flex flex-col gap-3">

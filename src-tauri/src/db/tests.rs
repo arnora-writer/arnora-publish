@@ -307,3 +307,51 @@ fn a_version_1_file_moves_its_edition_series_into_a_series() {
     initialize_schema(&conn).unwrap();
     assert_eq!(pdb::series::get_series_list(&conn).unwrap().len(), 1);
 }
+
+#[test]
+fn a_version_2_file_learns_epub_sources_and_keeps_its_own() {
+    let conn = open_in_memory().unwrap();
+    let (book, _) = book_with_chapter(&conn);
+    // Make it look like a file from 0.3.x, whose source table allowed no EPUB.
+    conn.execute_batch(
+        "DROP TABLE source;
+         CREATE TABLE source (
+             book_id TEXT PRIMARY KEY REFERENCES book(id) ON DELETE CASCADE,
+             kind TEXT NOT NULL CHECK (kind IN ('docx', 'markdown', 'scrivener')),
+             path TEXT NOT NULL,
+             content_hash TEXT NOT NULL,
+             options TEXT NOT NULL DEFAULT '{}',
+             imported_at TEXT NOT NULL
+         );
+         PRAGMA user_version = 2;",
+    )
+    .unwrap();
+    let source = |kind| Source {
+        kind,
+        path: "/books/ledger.docx".into(),
+        content_hash: "abc".into(),
+        options: "{}".into(),
+        imported_at: "2026-12-01T00:00:00Z".into(),
+    };
+    set_source(&conn, &book.id, &source(SourceKind::Docx)).unwrap();
+    assert!(set_source(&conn, &book.id, &source(SourceKind::Epub)).is_err());
+
+    initialize_schema(&conn).unwrap();
+    assert_eq!(pragma_i32(&conn, "user_version").unwrap(), SCHEMA_VERSION);
+    assert_eq!(
+        get_source(&conn, &book.id).unwrap().unwrap().kind,
+        SourceKind::Docx
+    );
+    set_source(&conn, &book.id, &source(SourceKind::Epub)).unwrap();
+    assert_eq!(
+        get_source(&conn, &book.id).unwrap().unwrap().kind,
+        SourceKind::Epub
+    );
+    // Running again changes nothing, and deleting the book still clears it.
+    book::allow_epub_source(&conn).unwrap();
+    conn.execute("DELETE FROM book", []).unwrap();
+    let left: i64 = conn
+        .query_row("SELECT COUNT(*) FROM source", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(left, 0);
+}

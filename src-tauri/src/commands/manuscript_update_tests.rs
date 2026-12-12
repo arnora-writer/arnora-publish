@@ -489,3 +489,31 @@ fn an_update_gives_a_book_without_matter_the_manuscripts_pages() {
     assert!(again.matter_added.is_empty());
     assert!(again.is_empty());
 }
+
+#[test]
+fn an_epub_update_keeps_the_sections_the_writer_chose() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("ledger.epub");
+    std::fs::copy(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/epub/lantern-ledger.epub"),
+        &source,
+    )
+    .unwrap();
+    let mut options = DocxOptions::default();
+    options.section_roles.insert(
+        "Also by Mara Quill".into(),
+        crate::parsers::matter::SectionRole::Chapter,
+    );
+    let mut open = create_book(
+        &source,
+        &dir.path().join("ledger.arnorabook"),
+        Some(&options),
+    )
+    .unwrap();
+    let id = open.book_id;
+    let chapters = db::get_chapters(&open.conn, &id).unwrap();
+    assert!(chapters.iter().any(|c| c.title == "Also by Mara Quill"));
+    let update = apply_update(&mut open.conn, &id, None, None).unwrap();
+    assert_eq!((update.added, update.removed, update.changed), (0, 0, 0));
+    assert!(update.matter_added.is_empty());
+}
