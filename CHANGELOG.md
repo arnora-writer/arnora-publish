@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.4.0] - 2026-12-12
 
 ### Features
 
@@ -9,8 +9,9 @@
   table of contents; scene breaks, italics, small caps, pictures, captions, footnotes and
   endnotes come through; and front and back matter (title page, copyright, dedication,
   "Also by" and so on) becomes the book's matter pages, as the preview shows. Copy-protected
-  EPUBs are refused with a plain message. Book files opened or made with this version
-  can't be opened by 0.3.x.
+  EPUBs are refused with a plain message.
+- **Book files move to a new format.** A book opened or made with 0.4.0 can't be opened
+  by 0.3.x any more, so update the app on every computer you use.
 
 ### Bug Fixes
 
