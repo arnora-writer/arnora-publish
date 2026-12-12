@@ -6,6 +6,7 @@ import {
   dirName,
   droppedNotes,
   manuscriptKind,
+  sectionRoleName,
   suggestBookPath,
   updateSummary,
 } from "./book";
@@ -65,6 +66,32 @@ describe("updateSummary", () => {
         updateFixture({ added: 0, removed: 0, changed: 3, renamed: 0, reordered: true })
       )
     ).toBe("3 chapters changed, chapters reordered.");
+  });
+
+  it("counts matter pages an update adds", () => {
+    const update = updateFixture({
+      added: 0,
+      removed: 0,
+      changed: 0,
+      renamed: 0,
+      matter_added: [{ kind: "dedication", title: null }],
+    });
+    expect(updateSummary(update)).toBe("1 front and back page added.");
+    expect(
+      updateSummary({
+        ...update,
+        matter_added: [
+          { kind: "dedication", title: null },
+          { kind: "custom", title: "Map" },
+        ],
+      })
+    ).toBe("2 front and back pages added.");
+  });
+
+  it("names section roles for sentences", () => {
+    expect(sectionRoleName("title-page")).toBe("title page");
+    expect(sectionRoleName("also-by")).toBe("also by");
+    expect(sectionRoleName("bogus" as never)).toBe("bogus");
   });
 
   it("says when there is nothing to do", () => {

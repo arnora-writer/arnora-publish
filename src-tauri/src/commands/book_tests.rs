@@ -284,3 +284,30 @@ fn write_book_file_samples() {
         }
     }
 }
+
+#[test]
+fn matter_found_in_the_manuscript_goes_into_the_book_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("ledger.md");
+    let chapter = "The keeper climbed the stairs and counted the hours. ".repeat(20);
+    std::fs::write(
+        &source,
+        format!(
+            "# The Lantern Ledger\n\nMara Quill\n\n# Dedication\n\nFor the keepers.\n\n\
+             # Chapter 1: The Lamp Room\n\n{chapter}\n\n# Chapter 2: Fog\n\n{chapter}\n"
+        ),
+    )
+    .unwrap();
+    let open = create_book(&source, &dir.path().join("ledger.arnorabook"), None).unwrap();
+    let book = db::get_book_by_id(&open.conn, &open.book_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(book.title, "The Lantern Ledger");
+    assert_eq!(book.author.as_deref(), Some("Mara Quill"));
+    let items = crate::db::publish::get_matter_items(&open.conn, &open.book_id).unwrap();
+    let kinds: Vec<_> = items.iter().map(|m| m.kind).collect();
+    use crate::db::publish::MatterKind;
+    assert_eq!(kinds, [MatterKind::Title, MatterKind::Dedication]);
+    let built = ir::build_book(&open.conn, &open.book_id).unwrap();
+    assert_eq!(chapters(&built).len(), 2);
+}

@@ -31,7 +31,9 @@ use uuid::Uuid;
 
 use super::docx::{
     chapter_title, file_stem, ChapterSummary, DocxOptions, DocxPreview, Dropped, ParsedDocx,
+    SectionSummary,
 };
+use super::matter::SectionRole;
 use crate::db::{BookMeta, Chapter, ImportedImage, Scene, SourceKind};
 use crate::kindling_derived::html::count_words;
 pub use rtf::rtf_to_html;
@@ -413,6 +415,19 @@ pub fn parse_scrivener(path: &Path) -> Result<ParsedDocx, ScrivenerError> {
         word_count: summaries.iter().map(|c| c.word_count).sum(),
         levels: Vec::new(),
         headings_from_text: false,
+        sections: summaries
+            .iter()
+            .map(|c| SectionSummary {
+                key: c.title.clone(),
+                title: c.title.clone(),
+                is_part: c.is_part,
+                role: SectionRole::Chapter,
+                detected: SectionRole::Chapter,
+                scene_count: c.scene_count,
+                word_count: c.word_count,
+            })
+            .collect(),
+        matter_count: 0,
         chapters: summaries,
         front_matter_paragraphs: 0,
         front_matter_words: 0,
@@ -435,6 +450,7 @@ pub fn parse_scrivener(path: &Path) -> Result<ParsedDocx, ScrivenerError> {
         chapters,
         scenes,
         images: pictures.images,
+        matter: Vec::new(),
         preview,
     })
 }

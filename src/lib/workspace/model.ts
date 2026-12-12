@@ -408,6 +408,27 @@ export const STANDARD_MATTER: { kind: MatterKind; placement: Placement }[] = [
   { kind: "newsletter", placement: "back" },
 ];
 
+/** The standard pages the book has no page of that kind for yet. */
+export function missingStandard(items: MatterItem[]): { kind: MatterKind; placement: Placement }[] {
+  return STANDARD_MATTER.filter((s) => !items.some((m) => m.kind === s.kind));
+}
+
+/**
+ * Ids of one placement's items in the standard reading order. Pages of a
+ * standard kind sort by STANDARD_MATTER; any other page stays right after the
+ * page it follows now.
+ */
+export function standardOrder(items: MatterItem[], placement: Placement): string[] {
+  let rank = -1;
+  const ranked = matterIn(items, placement).map((item, index) => {
+    const at = STANDARD_MATTER.findIndex((s) => s.kind === item.kind);
+    if (at >= 0) rank = at;
+    return { id: item.id, rank, index };
+  });
+  ranked.sort((a, b) => a.rank - b.rank || a.index - b.index);
+  return ranked.map((r) => r.id);
+}
+
 /** Matter items in one placement, in order. */
 export function matterIn(items: MatterItem[], placement: Placement): MatterItem[] {
   return items.filter((m) => m.placement === placement).sort((a, b) => a.position - b.position);

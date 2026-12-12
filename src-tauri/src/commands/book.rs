@@ -92,6 +92,9 @@ pub fn insert_parsed(
         db::insert_scene(&tx, scene).map_err(err)?;
     }
     db::sync_assets(&tx, &parsed.book.id, &parsed.images).map_err(err)?;
+    for item in &parsed.matter {
+        crate::db::publish::insert_matter_item_in(&tx, item).map_err(err)?;
+    }
     tx.commit().map_err(err)
 }
 

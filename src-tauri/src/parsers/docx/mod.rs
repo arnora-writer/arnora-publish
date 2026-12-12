@@ -25,7 +25,10 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+use crate::db::publish::{MatterItem, MatterKind, Placement};
 use crate::db::{BookMeta, Chapter, ImportedImage, Scene, SourceKind};
+
+use super::matter::{self, SectionRole, SectionText};
 
 pub use read::Dropped;
 use read::{Marks, ParaKind, Paragraph, Piece};
@@ -69,6 +72,10 @@ pub struct DocxOptions {
     /// Keep text before the first chapter as a "Front Matter" chapter instead
     /// of skipping it (Arnora Publish builds front matter per edition).
     pub keep_front_matter: bool,
+    /// What each headed section becomes, by its heading text: a chapter, a
+    /// matter page (title page, dedication, copyright…) or left out.
+    /// Sections missing here use the detected role.
+    pub section_roles: BTreeMap<String, SectionRole>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -90,6 +97,21 @@ pub struct ChapterSummary {
     pub word_count: u32,
 }
 
+/// One headed section of the manuscript and what it becomes, in the file's
+/// order, for the writer to check and correct.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SectionSummary {
+    /// The heading as written: the key in [`DocxOptions::section_roles`].
+    pub key: String,
+    pub title: String,
+    pub is_part: bool,
+    pub role: SectionRole,
+    /// What the import guessed before the writer's choice.
+    pub detected: SectionRole,
+    pub scene_count: u32,
+    pub word_count: u32,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct DocxPreview {
     pub book_title: String,
@@ -103,6 +125,11 @@ pub struct DocxPreview {
     pub headings_from_text: bool,
     /// Parts and chapters in order, as they would be created.
     pub chapters: Vec<ChapterSummary>,
+    /// Every headed section with its role, matter pages and left-out
+    /// sections included.
+    pub sections: Vec<SectionSummary>,
+    /// Front and back matter pages the import makes.
+    pub matter_count: u32,
     /// Text before the first chapter (title page, copyright, dedication).
     pub front_matter_paragraphs: u32,
     pub front_matter_words: u32,
@@ -133,6 +160,8 @@ pub struct ParsedDocx {
     pub scenes: Vec<Scene>,
     /// The images the scenes show (`<img src="asset:…">`), each once.
     pub images: Vec<ImportedImage>,
+    /// Front and back matter pages found in the manuscript.
+    pub matter: Vec<MatterItem>,
     pub preview: DocxPreview,
 }
 
@@ -446,14 +475,17 @@ struct SceneBuild<'a> {
 }
 
 struct ChapterBuild<'a> {
+    /// The heading as written ("Chapter 1: The Mill").
+    heading: String,
     title: String,
     is_part: bool,
     scenes: Vec<SceneBuild<'a>>,
 }
 
 impl<'a> ChapterBuild<'a> {
-    fn new(title: String, is_part: bool) -> Self {
+    fn new(heading: String, title: String, is_part: bool) -> Self {
         Self {
+            heading,
             title,
             is_part,
             scenes: if is_part {
@@ -575,10 +607,16 @@ fn build_outline<'a>(paragraphs: &'a [Paragraph], options: &DocxOptions) -> Outl
                         }
                         let is_part = role == HeadingRole::Part;
                         if is_part {
-                            outline.chapters.push(ChapterBuild::new(title, true));
+                            outline
+                                .chapters
+                                .push(ChapterBuild::new(title.clone(), title, true));
                             after_part = true;
                         } else {
-                            current = Some(ChapterBuild::new(chapter_title(&title), false));
+                            current = Some(ChapterBuild::new(
+                                title.clone(),
+                                chapter_title(&title),
+                                false,
+                            ));
                             after_part = false;
                         }
                         seen_content = false;
@@ -695,14 +733,124 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
     let outline = build_outline(&analysis.paragraphs, options);
     let subs = sub_levels(options, &analysis.paragraphs);
 
-    let book_title = outline
+    let known_title = outline
         .book_title
         .clone()
-        .or_else(|| analysis.core_title.clone())
-        .unwrap_or(name_fallback);
-    let book = BookMeta::new(book_title.clone());
+        .or_else(|| analysis.core_title.clone());
 
-    let mut builds = outline.chapters;
+    // Which sections are chapters and which are front or back matter.
+    let texts: Vec<SectionText> = outline
+        .chapters
+        .iter()
+        .filter(|c| !c.is_part)
+        .map(|c| SectionText {
+            heading: c.heading.trim().to_string(),
+            paragraphs: c
+                .scenes
+                .iter()
+                .flat_map(|s| s.paragraphs.iter())
+                .map(|p| p.text())
+                .filter(|t| !t.trim().is_empty())
+                .collect(),
+        })
+        .collect();
+    let detected = matter::guess_roles(&texts, known_title.as_deref());
+    let mut effective = options.clone();
+    effective
+        .section_roles
+        .retain(|key, _| texts.iter().any(|t| &t.heading == key));
+    let roles: Vec<SectionRole> = texts
+        .iter()
+        .zip(&detected)
+        .map(
+            |(text, guess)| match options.section_roles.get(&text.heading) {
+                Some(role) => *role,
+                None => {
+                    if *guess != SectionRole::Chapter {
+                        effective.section_roles.insert(text.heading.clone(), *guess);
+                    }
+                    *guess
+                }
+            },
+        )
+        .collect();
+
+    let title_page = texts
+        .iter()
+        .zip(&roles)
+        .find(|(_, role)| **role == SectionRole::TitlePage)
+        .map(|(text, _)| matter::read_title_page(text))
+        .unwrap_or_default();
+    let book_title = known_title
+        .or_else(|| title_page.title.clone())
+        .unwrap_or(name_fallback);
+    let mut book = BookMeta::new(book_title.clone());
+    book.subtitle = title_page.subtitle.clone();
+    book.author = title_page.author.clone();
+
+    let first_chapter = roles.iter().position(|r| *r == SectionRole::Chapter);
+    let last_chapter = roles.iter().rposition(|r| *r == SectionRole::Chapter);
+    let mut builds = Vec::new();
+    let mut sections = Vec::new();
+    let mut matter_items: Vec<MatterItem> = Vec::new();
+    let mut next_position = [0i32; 2];
+    let mut index = 0;
+    for build in outline.chapters {
+        if build.is_part {
+            sections.push(SectionSummary {
+                key: build.heading.trim().to_string(),
+                title: build.title.clone(),
+                is_part: true,
+                role: SectionRole::Chapter,
+                detected: SectionRole::Chapter,
+                scene_count: 0,
+                word_count: 0,
+            });
+            builds.push(build);
+            continue;
+        }
+        let i = index;
+        index += 1;
+        let role = roles[i];
+        sections.push(SectionSummary {
+            key: texts[i].heading.clone(),
+            title: build.title.clone(),
+            is_part: false,
+            role,
+            detected: detected[i],
+            scene_count: build.scenes.len() as u32,
+            word_count: texts[i].words() as u32,
+        });
+        let Some(kind) = role.matter_kind() else {
+            if role == SectionRole::Chapter {
+                builds.push(build);
+            }
+            continue;
+        };
+        let placement = if first_chapter.is_none_or(|first| i < first) {
+            Placement::Front
+        } else if last_chapter.is_some_and(|last| i > last) {
+            Placement::Back
+        } else {
+            kind.default_placement()
+        };
+        let slot = &mut next_position[usize::from(placement == Placement::Back)];
+        let mut item = MatterItem::new(book.id, kind, placement, *slot);
+        *slot += 1;
+        if !role.is_generated() {
+            let paragraphs: Vec<&Paragraph> = build
+                .scenes
+                .iter()
+                .flat_map(|s| s.paragraphs.iter().copied())
+                .collect();
+            item.content_html = scene_html(&paragraphs, &subs);
+        }
+        if kind == MatterKind::Custom {
+            item.title = Some(build.title.clone());
+        }
+        matter_items.push(item);
+    }
+
     let front_words: u32 = outline.front.iter().map(|p| words(&p.text())).sum();
     let has_chapter = builds.iter().any(|c| !c.is_part);
     let keep_front = !outline.front.is_empty() && (options.keep_front_matter || !has_chapter);
@@ -712,7 +860,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         } else {
             book_title.clone()
         };
-        let mut front = ChapterBuild::new(title, false);
+        let mut front = ChapterBuild::new(title.clone(), title, false);
         for p in &outline.front {
             front.push(p);
         }
@@ -805,6 +953,8 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         levels,
         headings_from_text: analysis.from_text,
         chapters: summaries,
+        sections,
+        matter_count: matter_items.len() as u32,
         front_matter_paragraphs: outline.front.len() as u32,
         front_matter_words: front_words,
         front_matter_kept: keep_front,
@@ -815,7 +965,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         image_count: images.len() as u32,
         note_count,
         skipped_documents: Vec::new(),
-        options: options.clone(),
+        options: effective,
     };
     ParsedDocx {
         book,
@@ -823,6 +973,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         chapters,
         scenes,
         images,
+        matter: matter_items,
         preview,
     }
 }
@@ -878,7 +1029,9 @@ pub fn parse_markdown_manuscript_in(
     let analysis = analyse_document(md.document, options);
     let mut parsed = assemble(&analysis, name.to_string());
     parsed.source_kind = SourceKind::Markdown;
-    parsed.book.author = md.front_matter.author;
+    if md.front_matter.author.is_some() {
+        parsed.book.author = md.front_matter.author;
+    }
     for level in &mut parsed.preview.levels {
         if !analysis.from_text {
             level.label = match level.level {

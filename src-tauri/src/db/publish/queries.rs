@@ -281,6 +281,12 @@ pub fn get_matter_item(conn: &Connection, id: &Uuid) -> Result<Option<MatterItem
 
 pub fn insert_matter_item(conn: &Connection, item: &MatterItem) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
+    insert_matter_item_in(&tx, item)?;
+    tx.commit()
+}
+
+/// [`insert_matter_item`] inside a transaction the caller already holds.
+pub fn insert_matter_item_in(tx: &Connection, item: &MatterItem) -> Result<()> {
     tx.execute(
         &format!(
             "INSERT INTO matter_items ({MATTER_COLUMNS})
@@ -299,8 +305,7 @@ pub fn insert_matter_item(conn: &Connection, item: &MatterItem) -> Result<()> {
             item.modified_at,
         ],
     )?;
-    set_matter_editions(&tx, item)?;
-    tx.commit()
+    set_matter_editions(tx, item)
 }
 
 /// Update kind, placement, title, content and edition membership. Moving an

@@ -82,6 +82,12 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   chapters, scenes, mapping preview); `parsers::parse_manuscript` picks the reader and
   `commands/book.rs` writes the result. Fixtures: `src-tauri/tests/fixtures/` (the
   `.scriv` bundle there is fictional, like every fixture).
+  `parsers/matter.rs` guesses which headed sections are front or back matter (title
+  page, copyright, dedication, Also by, contents, about the author, newsletter…) from
+  heading text, then text, outside the story; it knows no file format, so every reader
+  (docx, Markdown, a future EPUB import) shares it. `DocxOptions.section_roles` holds
+  the writer's corrections by heading; matter becomes `ParsedDocx.matter` items, and
+  Update manuscript adds them only to a book with no matter yet.
 - `src-tauri/src/commands/manuscript_update.rs`: Update manuscript. Re-reads the source,
   matches chapters by title, then by place between matched chapters, and scenes the
   same way. Matched rows keep their ids, so print flags stay. Preview before apply.

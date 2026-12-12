@@ -2,7 +2,9 @@ use std::path::PathBuf;
 
 use super::super::{parse_manuscript, parse_markdown_manuscript_text, DocxOptions, HeadingRole};
 use super::*;
+use crate::db::publish::{MatterKind, Placement};
 use crate::db::SourceKind;
+use crate::parsers::matter::SectionRole;
 
 fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
@@ -484,4 +486,125 @@ fn a_markdown_manuscript_keeps_its_images_and_notes() {
         html.contains(&format!("asset:{}", parsed.images[0].id)),
         "{html}"
     );
+}
+
+/// A manuscript laid out like a finished book: title page, dedication and
+/// copyright as `#` sections like the chapters, then back matter.
+fn finished_book() -> String {
+    let chapter =
+        "The lamp room smelled of salt and brass, and the keeper counted the hours. ".repeat(30);
+    format!(
+        "# The Lantern Ledger\n\n**Mara Quill**\n\n*Northlight Books*\n\n---\n\n\
+         # Dedication\n\n*To my wonderful family.*\n\n---\n\n\
+         # Copyright\n\n*The Lantern Ledger* Copyright \u{a9} 2031 Mara Quill\n\nAll rights reserved.\n\n---\n\n\
+         # Chapter 1: The Lamp Room\n\n{chapter}\n\n\
+         # Chapter 2: Low Tide\n\n{chapter}\n\n\
+         # Author's Note\n\nThe harbour is invented.\n\n\
+         # About the Author\n\nMara Quill lives by the sea.\n"
+    )
+}
+
+#[test]
+fn matter_sections_become_matter_pages_not_chapters() {
+    let parsed = parse_markdown_manuscript_text(&finished_book(), "file", None);
+    assert_eq!(parsed.book.title, "The Lantern Ledger");
+    assert_eq!(parsed.book.author.as_deref(), Some("Mara Quill"));
+    let titles: Vec<&str> = parsed.chapters.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(titles, ["The Lamp Room", "Low Tide"]);
+    assert_eq!(parsed.preview.chapter_count, 2);
+    assert_eq!(parsed.preview.matter_count, 5);
+
+    let matter: Vec<(MatterKind, Placement, i32)> = parsed
+        .matter
+        .iter()
+        .map(|m| (m.kind, m.placement, m.position))
+        .collect();
+    assert_eq!(
+        matter,
+        [
+            (MatterKind::Title, Placement::Front, 0),
+            (MatterKind::Dedication, Placement::Front, 1),
+            (MatterKind::Copyright, Placement::Front, 2),
+            (MatterKind::Custom, Placement::Back, 0),
+            (MatterKind::AboutAuthor, Placement::Back, 1),
+        ]
+    );
+    assert!(parsed.matter.iter().all(|m| m.book_id == parsed.book.id));
+    // Arnora builds the title page; the others keep the manuscript's text.
+    assert_eq!(parsed.matter[0].content_html, "");
+    assert_eq!(
+        parsed.matter[1].content_html,
+        "<p><em>To my wonderful family.</em></p>"
+    );
+    assert!(parsed.matter[2]
+        .content_html
+        .contains("All rights reserved."));
+    assert_eq!(parsed.matter[3].title.as_deref(), Some("Author's Note"));
+    assert_eq!(parsed.matter[4].title, None);
+    // No chapter holds matter text.
+    assert!(parsed
+        .scenes
+        .iter()
+        .all(|s| !s.html.contains("wonderful family") && !s.html.contains("Northlight")));
+
+    let roles: Vec<(&str, SectionRole, SectionRole)> = parsed
+        .preview
+        .sections
+        .iter()
+        .map(|s| (s.key.as_str(), s.role, s.detected))
+        .collect();
+    assert_eq!(roles[0].1, SectionRole::TitlePage);
+    assert_eq!(
+        roles[3],
+        (
+            "Chapter 1: The Lamp Room",
+            SectionRole::Chapter,
+            SectionRole::Chapter
+        )
+    );
+    assert_eq!(parsed.preview.sections[3].title, "The Lamp Room");
+    // Detected matter is filled into the options, chapters aren't.
+    let options = &parsed.preview.options.section_roles;
+    assert_eq!(options.get("Dedication"), Some(&SectionRole::Dedication));
+    assert_eq!(options.get("Chapter 1: The Lamp Room"), None);
+}
+
+#[test]
+fn the_writer_corrects_a_guess() {
+    let mut options = DocxOptions::default();
+    options
+        .section_roles
+        .insert("Dedication".into(), SectionRole::Chapter);
+    options
+        .section_roles
+        .insert("Copyright".into(), SectionRole::Skip);
+    options
+        .section_roles
+        .insert("Gone from the file".into(), SectionRole::Skip);
+    let parsed = parse_markdown_manuscript_text(&finished_book(), "file", Some(&options));
+    let titles: Vec<&str> = parsed.chapters.iter().map(|c| c.title.as_str()).collect();
+    assert_eq!(titles, ["Dedication", "The Lamp Room", "Low Tide"]);
+    assert!(!parsed
+        .matter
+        .iter()
+        .any(|m| matches!(m.kind, MatterKind::Copyright | MatterKind::Dedication)));
+    let copyright = &parsed.preview.sections[2];
+    assert_eq!(copyright.role, SectionRole::Skip);
+    assert_eq!(copyright.detected, SectionRole::Copyright);
+    // A choice for a section the file no longer has is dropped.
+    assert!(!parsed
+        .preview
+        .options
+        .section_roles
+        .contains_key("Gone from the file"));
+    // The dedication now comes first among chapters, so the title page stays
+    // front matter and everything after the story is back matter.
+    assert_eq!(parsed.matter[0].placement, Placement::Front);
+}
+
+#[test]
+fn yaml_author_wins_over_the_title_page() {
+    let text = format!("---\nauthor: M. Quill\n---\n{}", finished_book());
+    let parsed = parse_markdown_manuscript_text(&text, "file", None);
+    assert_eq!(parsed.book.author.as_deref(), Some("M. Quill"));
 }

@@ -6,14 +6,15 @@
   import { publishApi } from "./api";
   import {
     MATTER_KINDS,
-    STANDARD_MATTER,
     debounce,
     inEdition,
     matterIn,
     matterInfo,
     matterLabel,
+    missingStandard,
     moveId,
     optionalText,
+    standardOrder,
     toggleEdition,
   } from "./model";
 
@@ -61,11 +62,21 @@
     }
   }
 
+  const missing = $derived(missingStandard(matter));
+
+  /** Add the standard pages the book lacks, then put every page in reading order. */
   async function addStandard() {
     busy = true;
     try {
-      for (const { kind, placement } of STANDARD_MATTER) {
+      const had = matter.length > 0;
+      for (const { kind, placement } of missingStandard(matter)) {
         await publishApi.createMatterItem(bookId, kind, placement);
+      }
+      if (had) {
+        const items = await publishApi.listMatterItems(bookId);
+        for (const placement of ["front", "back"] as Placement[]) {
+          await publishApi.reorderMatterItems(bookId, placement, standardOrder(items, placement));
+        }
       }
       await reload();
     } catch (error) {
@@ -162,6 +173,16 @@
     <p class="ws-help">
       Half title, Also by, title page, copyright, dedication and contents up front; acknowledgments,
       about the author and newsletter at the back.
+    </p>
+  {:else if missing.length}
+    <div>
+      <Button variant="secondary" {busy} onclick={addStandard}
+        >Add the missing standard pages</Button
+      >
+    </div>
+    <p class="ws-help">
+      Adds {missing.map((m) => matterInfo(m.kind).label.toLowerCase()).join(", ")} and puts the pages
+      in the usual order.
     </p>
   {/if}
 </div>

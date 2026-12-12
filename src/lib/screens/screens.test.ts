@@ -102,6 +102,39 @@ describe("ImportDialog", () => {
     expect(app.importPath).toBeNull();
   });
 
+  it("shows the matter it found and lets the writer change what a section becomes", async () => {
+    mockedInvoke.mockImplementation(async () => previewFixture());
+    const app = createAppState();
+    render(ImportDialog, { app });
+    app.importPath = "/books/ledger.md";
+    const found = await screen.findByTestId("import-matter");
+    expect(found.textContent).toContain("Found 1 front and back page (dedication)");
+    const select = screen.getByLabelText("What “Dedication” becomes") as HTMLSelectElement;
+    expect(select.value).toBe("dedication");
+    expect(screen.queryByLabelText("What “Part One” becomes")).toBeNull();
+    await fireEvent.change(select, { target: { value: "chapter" } });
+    await waitFor(() =>
+      expect(mockedInvoke).toHaveBeenLastCalledWith("preview_manuscript_import", {
+        path: "/books/ledger.md",
+        options: expect.objectContaining({ section_roles: { Dedication: "chapter" } }),
+      })
+    );
+  });
+
+  it("strikes out a section left out", async () => {
+    const preview = previewFixture({ matter_count: 0 });
+    preview.sections[0] = { ...preview.sections[0], role: "skip" };
+    mockedInvoke.mockImplementation(async () => preview);
+    const app = createAppState();
+    render(ImportDialog, { app });
+    app.importPath = "/books/ledger.md";
+    await screen.findByTestId("import-summary");
+    expect(screen.queryByTestId("import-matter")).toBeNull();
+    expect(screen.getByText("Dedication", { selector: "span" }).className).toContain(
+      "line-through"
+    );
+  });
+
   it("shows Scrivener notes and sends no options", async () => {
     mockedInvoke.mockImplementation(async (cmd: string) => {
       if (cmd === "preview_manuscript_import")
