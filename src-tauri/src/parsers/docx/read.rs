@@ -710,7 +710,7 @@ impl Walker<'_> {
 
 /// Trim leading and trailing whitespace (manuscripts often indent with a tab
 /// or spaces) and turn the remaining tabs into spaces.
-fn tidy_pieces(pieces: Vec<Piece>) -> Vec<Piece> {
+pub(crate) fn tidy_pieces(pieces: Vec<Piece>) -> Vec<Piece> {
     let mut out: Vec<Piece> = pieces
         .into_iter()
         .map(|p| match p {
@@ -756,9 +756,9 @@ fn tidy_pieces(pieces: Vec<Piece>) -> Vec<Piece> {
 }
 
 /// Upper bound for one image in the package.
-const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const MAX_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
 
-fn read_bytes<R: Read + std::io::Seek>(
+pub(crate) fn read_bytes<R: Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<R>,
     name: &str,
     limit: u64,
@@ -780,7 +780,7 @@ fn read_bytes<R: Read + std::io::Seek>(
 
 /// A relationship target as a part name: relative to `dir` unless it
 /// starts with `/`, with `..` steps resolved.
-fn part_name(dir: &str, target: &str) -> String {
+pub(crate) fn part_name(dir: &str, target: &str) -> String {
     let joined = match target.strip_prefix('/') {
         Some(absolute) => absolute.to_string(),
         None => format!("{dir}/{target}"),
@@ -893,7 +893,7 @@ fn read_notes(
     out
 }
 
-fn read_part<R: Read + std::io::Seek>(
+pub(crate) fn read_part<R: Read + std::io::Seek>(
     archive: &mut zip::ZipArchive<R>,
     name: &str,
 ) -> Result<Option<String>, DocxError> {

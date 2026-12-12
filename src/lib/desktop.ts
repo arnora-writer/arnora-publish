@@ -53,7 +53,7 @@ export type DropKind = "book" | "manuscript" | "unknown";
 export function dropKind(path: string): DropKind {
   const name = path.replace(/[\\/]+$/, "");
   if (/\.arnorabook$/i.test(name)) return "book";
-  if (/\.(docx|md|markdown|txt|scriv|scrivx)$/i.test(name)) return "manuscript";
+  if (/\.(docx|md|markdown|txt|scriv|scrivx|epub)$/i.test(name)) return "manuscript";
   return "unknown";
 }
 
@@ -66,7 +66,7 @@ export function dropHint(app: AppState, paths: string[]): string {
       ? "Drop to update this book from the manuscript"
       : "Drop to make a book from this manuscript";
   }
-  return "Drop a book, a .docx or Markdown file, or a Scrivener project";
+  return "Drop a book, a .docx, Markdown or EPUB file, or a Scrivener project";
 }
 
 /** Act on dropped files. Only the first is used. */
@@ -80,7 +80,7 @@ export function handleDrop(app: AppState, paths: string[]): void {
     if (app.book) app.requestWorkspace({ kind: "update", path });
     else app.importFrom(path);
   } else {
-    app.error = `Arnora Publish can't read ${baseName(path)}. Drop an .arnorabook book, a Word (.docx) or Markdown file, or a Scrivener project.`;
+    app.error = `Arnora Publish can't read ${baseName(path)}. Drop an .arnorabook book, a Word (.docx), Markdown or EPUB file, or a Scrivener project.`;
   }
 }
 

@@ -12,6 +12,7 @@
 //! [`preview`] reports what an import would create, with the heading-level
 //! mapping it chose, so the writer can adjust [`DocxOptions`] before
 //! [`parse_docx`] builds the book.
+mod epub;
 mod markdown;
 mod read;
 mod xml;
@@ -43,6 +44,10 @@ pub enum DocxError {
     Archive(String),
     #[error("The Word document is too large to import ({0}).")]
     TooLarge(String),
+    #[error("This file isn't an EPUB that can be read: it has no package file inside. Ebooks from a store may be in another format, such as Kindle's AZW or KFX.")]
+    NotEpub,
+    #[error("This EPUB is copy protected (DRM), so it can't be opened. Use a copy without DRM, such as the EPUB your formatting app exported, or import your original manuscript instead.")]
+    Protected,
 }
 
 /// What a heading level becomes in the book.
@@ -1043,12 +1048,62 @@ pub fn parse_markdown_manuscript_in(
     parsed
 }
 
-/// Parse a Word file, or a Markdown manuscript when the path ends in `.md`.
+/// Whether `path` is an EPUB (by extension, so `.kepub.epub` counts too).
+pub(crate) fn is_epub(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+}
+
+/// Parse an EPUB's bytes: the same outline, prose and preview as a Word
+/// file, with chapters from the EPUB's table of contents. `name` is the
+/// book's title when the EPUB names none.
+pub fn parse_epub_bytes(
+    bytes: &[u8],
+    name: &str,
+    options: Option<&DocxOptions>,
+) -> Result<ParsedDocx, DocxError> {
+    let book = epub::read_epub(bytes)?;
+    let mut merged = options.cloned().unwrap_or_default();
+    for (level, role) in &book.roles {
+        merged.heading_roles.entry(*level).or_insert(*role);
+    }
+    for (heading, role) in book.section_hints {
+        merged.section_roles.entry(heading).or_insert(role);
+    }
+    let analysis = analyse_document(book.document, Some(&merged));
+    let mut parsed = assemble(&analysis, name.to_string());
+    parsed.source_kind = SourceKind::Epub;
+    if book.author.is_some() {
+        parsed.book.author = book.author;
+    }
+    if let Some(language) = book.language {
+        parsed.book.language = language;
+    }
+    if book.from_contents {
+        for level in &mut parsed.preview.levels {
+            level.label = match level.level {
+                1 => "Contents, top level".to_string(),
+                2 => "Contents, second level".to_string(),
+                3 => "Contents, third level".to_string(),
+                n => format!("Heading {} in the text", n - 3),
+            };
+        }
+    }
+    Ok(parsed)
+}
+
+/// Parse a Word file, a Markdown manuscript when the path ends in `.md`, or
+/// an EPUB when it ends in `.epub`.
 pub fn parse_manuscript<P: AsRef<Path>>(
     path: P,
     options: Option<&DocxOptions>,
 ) -> Result<ParsedDocx, DocxError> {
     let path = path.as_ref();
+    if is_epub(path) {
+        let bytes = std::fs::read(path)?;
+        return parse_epub_bytes(&bytes, &file_stem(path), options);
+    }
     if !is_markdown(path) {
         return parse_docx(path, options);
     }

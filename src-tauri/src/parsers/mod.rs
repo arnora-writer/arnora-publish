@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use docx::{DocxOptions, DocxPreview, ParsedDocx};
 
-/// Read any supported manuscript: a Scrivener project (`.scriv`, or the
+/// Read any supported manuscript: an EPUB, a Scrivener project (`.scriv`, or the
 /// `.scrivx` inside one), Markdown (`.md`, `.markdown`, `.txt`) or Word.
 /// `options` apply to Word and Markdown; Scrivener follows its binder.
 pub fn parse_manuscript(path: &Path, options: Option<&DocxOptions>) -> Result<ParsedDocx, String> {

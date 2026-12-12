@@ -37,7 +37,7 @@ pub fn initialize(conn: &Connection) -> Result<()> {
         -- The file the manuscript was imported from, for Update manuscript.
         CREATE TABLE IF NOT EXISTS source (
             book_id TEXT PRIMARY KEY REFERENCES book(id) ON DELETE CASCADE,
-            kind TEXT NOT NULL CHECK (kind IN ('docx', 'markdown', 'scrivener')),
+            kind TEXT NOT NULL CHECK (kind IN ('docx', 'markdown', 'scrivener', 'epub')),
             path TEXT NOT NULL,
             content_hash TEXT NOT NULL,
             options TEXT NOT NULL DEFAULT '{}',
@@ -290,6 +290,7 @@ pub enum SourceKind {
     Docx,
     Markdown,
     Scrivener,
+    Epub,
 }
 
 impl SourceKind {
@@ -298,6 +299,7 @@ impl SourceKind {
             SourceKind::Docx => "docx",
             SourceKind::Markdown => "markdown",
             SourceKind::Scrivener => "scrivener",
+            SourceKind::Epub => "epub",
         }
     }
 
@@ -306,6 +308,7 @@ impl SourceKind {
             "docx" => Some(SourceKind::Docx),
             "markdown" => Some(SourceKind::Markdown),
             "scrivener" => Some(SourceKind::Scrivener),
+            "epub" => Some(SourceKind::Epub),
             _ => None,
         }
     }
@@ -320,6 +323,39 @@ pub struct Source {
     pub content_hash: String,
     pub options: String,
     pub imported_at: String,
+}
+
+/// Schema 3: `source.kind` also allows `epub`. SQLite can't change a CHECK
+/// constraint in place, so a book file made before that has its `source`
+/// table rebuilt (it holds one row). Does nothing when the table already
+/// allows it.
+pub fn allow_epub_source(conn: &Connection) -> Result<()> {
+    let sql: Option<String> = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'source'",
+            [],
+            |row| row.get(0),
+        )
+        .optional()?;
+    if sql.is_none_or(|sql| sql.contains("'epub'")) {
+        return Ok(());
+    }
+    conn.execute_batch(
+        "SAVEPOINT allow_epub_source;
+         CREATE TABLE source_new (
+             book_id TEXT PRIMARY KEY REFERENCES book(id) ON DELETE CASCADE,
+             kind TEXT NOT NULL CHECK (kind IN ('docx', 'markdown', 'scrivener', 'epub')),
+             path TEXT NOT NULL,
+             content_hash TEXT NOT NULL,
+             options TEXT NOT NULL DEFAULT '{}',
+             imported_at TEXT NOT NULL
+         );
+         INSERT INTO source_new (book_id, kind, path, content_hash, options, imported_at)
+             SELECT book_id, kind, path, content_hash, options, imported_at FROM source;
+         DROP TABLE source;
+         ALTER TABLE source_new RENAME TO source;
+         RELEASE allow_epub_source;",
+    )
 }
 
 pub fn set_source(conn: &Connection, book_id: &Uuid, source: &Source) -> Result<()> {

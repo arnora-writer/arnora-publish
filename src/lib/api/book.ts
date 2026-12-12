@@ -78,20 +78,25 @@ export function sectionRoleName(role: SectionRole): string {
 
 /** Manuscript file types the importer reads, for the file picker. */
 export const MANUSCRIPT_FILTERS = [
-  { name: "Manuscripts", extensions: ["docx", "md", "markdown", "txt", "scriv", "scrivx"] },
+  {
+    name: "Manuscripts",
+    extensions: ["docx", "md", "markdown", "txt", "scriv", "scrivx", "epub"],
+  },
   { name: "Word or Google Docs (.docx)", extensions: ["docx"] },
   { name: "Markdown", extensions: ["md", "markdown", "txt"] },
   { name: "Scrivener 3", extensions: ["scriv", "scrivx"] },
+  { name: "EPUB ebook (without DRM)", extensions: ["epub"] },
 ];
 
 export const BOOK_FILTERS = [{ name: "Arnora Publish book", extensions: ["arnorabook"] }];
 
-export type ManuscriptKind = "docx" | "markdown" | "scrivener";
+export type ManuscriptKind = "docx" | "markdown" | "scrivener" | "epub";
 
 /** Which reader a path goes to, by extension (the same rule as the Rust side). */
 export function manuscriptKind(path: string): ManuscriptKind {
   if (/\.scrivx?[\\/]?$/i.test(path)) return "scrivener";
   if (/\.(md|markdown|txt)$/i.test(path)) return "markdown";
+  if (/\.epub$/i.test(path)) return "epub";
   return "docx";
 }
 

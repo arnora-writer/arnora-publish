@@ -109,6 +109,8 @@ describe("paths", () => {
     expect(manuscriptKind("/a/book.md")).toBe("markdown");
     expect(manuscriptKind("/a/book.TXT")).toBe("markdown");
     expect(manuscriptKind("/a/book.docx")).toBe("docx");
+    expect(manuscriptKind("/a/book.EPUB")).toBe("epub");
+    expect(manuscriptKind("/a/book.kepub.epub")).toBe("epub");
   });
 
   it("splits paths on either separator", () => {

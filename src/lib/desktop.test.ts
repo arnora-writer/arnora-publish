@@ -82,6 +82,7 @@ describe("desktop: drag and drop", () => {
     expect(dropKind("/b/Ledger.ARNORABOOK")).toBe("book");
     expect(dropKind("/m/draft.docx")).toBe("manuscript");
     expect(dropKind("/m/draft.md")).toBe("manuscript");
+    expect(dropKind("/m/novel.epub")).toBe("manuscript");
     expect(dropKind("/m/Novel.scriv/")).toBe("manuscript");
     expect(dropKind("C:\\m\\Novel.scrivx")).toBe("manuscript");
     expect(dropKind("/m/cover.jpg")).toBe("unknown");

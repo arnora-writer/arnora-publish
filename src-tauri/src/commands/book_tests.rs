@@ -107,6 +107,30 @@ fn a_markdown_manuscript_becomes_a_book_file() {
 }
 
 #[test]
+fn an_epub_becomes_a_book_file_with_its_notes_and_pictures() {
+    let epub = fixtures().join("epub/lantern-ledger.epub");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("ledger.arnorabook");
+    let open = create_book(&epub, &path, None).unwrap();
+    let info = book_info(&open.path, &open.conn).unwrap();
+    assert_eq!(info.book.title, "The Lantern Ledger");
+    assert_eq!(info.book.author.as_deref(), Some("Mara Quill"));
+    assert_eq!(info.source.unwrap().kind, SourceKind::Epub);
+    assert_eq!(db::get_assets(&open.conn, &open.book_id).unwrap().len(), 1);
+
+    let book = ir::build_book(&open.conn, &open.book_id).unwrap();
+    assert!(
+        matches!(&book.sections[0], Section::Part { title, .. } if title == "Part One: The Harbour")
+    );
+    let chapters = chapters(&book);
+    assert_eq!(chapters.len(), 4);
+    assert_eq!(chapters[0].title, "The Lamp Room");
+    let text = format!("{:?}", chapters[0]);
+    assert!(text.contains("Note"), "{text}");
+    assert!(text.contains("Image"), "{text}");
+}
+
+#[test]
 fn a_scrivener_project_becomes_a_book_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ledger.arnorabook");

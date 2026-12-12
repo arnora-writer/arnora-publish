@@ -53,8 +53,8 @@ Scrivener or Markdown, then update the book in Arnora Publish.
 
 ## What it does
 
-- **Imports** Word (`.docx`, including Google Docs downloads), Markdown and Scrivener 3
-  manuscripts, with pictures, captions, footnotes and endnotes, and **updates** the book
+- **Imports** Word (`.docx`, including Google Docs downloads), Markdown, Scrivener 3
+  and EPUB (without DRM) manuscripts, with pictures, captions, footnotes and endnotes, and **updates** the book
   when you change the manuscript, keeping every setting.
 - **Print PDFs** for KDP paperback and hardcover, IngramSpark, Lulu, Barnes & Noble
   Press and Draft2Digital Print, with each platform's trims, page limits and margins.

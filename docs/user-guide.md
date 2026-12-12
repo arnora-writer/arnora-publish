@@ -8,11 +8,19 @@ computer, with no account and no internet connection.
 
 1. Open Arnora Publish and choose **New book from a manuscript…**.
 2. Pick your manuscript: a Word file (`.docx`, including a Google Docs download), a
-   Markdown file (`.md`) or a Scrivener 3 project (`.scriv`).
+   Markdown file (`.md`), a Scrivener 3 project (`.scriv`) or an EPUB (`.epub`).
 3. Check the preview. It shows the chapters and parts it found, and anything it left
    out (for Scrivener, documents not ticked "Include in Compile").
-4. Choose where to save the book. A book is one `.arnorabook` file that holds the
-   manuscript, its editions and their settings. Keep it next to your manuscript.
+
+**From an EPUB.** Use an EPUB without DRM, such as one your formatting app exported.
+Store-bought ebooks are usually copy protected and can't be opened. Chapters and parts
+come from the EPUB's table of contents, and the chapter's own title lines are dropped so
+the title isn't printed twice. The title page, copyright, dedication, "Also by",
+"About the Author" and similar pages become the book's front and back matter, the same
+as for a Word file, and the preview lets you change what each section becomes.
+Pictures (PNG and JPEG), footnotes and endnotes come through. When you change the book,
+export a new EPUB and update the book from it as with any other manuscript. 4. Choose where to save the book. A book is one `.arnorabook` file that holds the
+manuscript, its editions and their settings. Keep it next to your manuscript.
 
 Your recent books appear on the start screen and under **File > Open Recent**. **Open a
 book…** (or **File > Open Book…**) opens any other.

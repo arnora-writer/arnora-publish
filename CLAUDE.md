@@ -76,7 +76,11 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   ignores both, and `print_layout` turns verse paragraphs into `PrintBlock::Verse`.
   `run_on_chapters` lets chapters follow on. `large_print` and `compact_margins` feed
   preflight and `Platform::compact_margins`.
-- `src-tauri/src/parsers/`: manuscript readers. `docx/` reads `.docx` and Markdown,
+- `src-tauri/src/parsers/`: manuscript readers. `docx/` reads `.docx`, Markdown and
+  EPUB (`docx/epub.rs`: DRM-free EPUB 2/3 into the same paragraphs; chapters from the
+  nav/NCX contents placed as headings 1–3, text headings 4+; matter sections get a
+  heading and an `epub:type` hint in `section_roles`, then `parsers::matter` decides;
+  schema 3 lets `source.kind` be `epub`),
   `scrivener/` reads Scrivener 3 projects (Draft folder only, honouring "Include in
   Compile"; `rtf.rs` turns `content.rtf` into HTML). All return a `ParsedDocx` (book,
   chapters, scenes, mapping preview); `parsers::parse_manuscript` picks the reader and
