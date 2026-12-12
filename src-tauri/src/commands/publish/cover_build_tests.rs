@@ -43,6 +43,7 @@ fn inputs(cover: CoverSettings) -> PrintInputs {
         year: 2026,
         page_source: None,
         images: Default::default(),
+        cover: None,
         series: Default::default(),
     }
 }

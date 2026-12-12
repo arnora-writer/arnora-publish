@@ -207,9 +207,13 @@ fn chapter_title_lines_ornaments_and_scene_breaks_are_read() {
         "<p>The wind rose before noon.</p><p>By dusk the lamp was the only light on the coast.</p>"
     );
     assert_eq!(parsed.preview.note_count, 2);
-    // The map only: not the cover, not the ornament.
+    // The map only (the fixture's cover is the same picture), not the
+    // ornament; the cover is the book's cover.
     assert_eq!(parsed.images.len(), 1);
     assert_eq!(parsed.preview.image_count, 1);
+    let cover = parsed.cover.expect("the EPUB's cover is the book's cover");
+    assert!(parsed.images.iter().any(|i| i.id == cover));
+    assert!(parsed.preview.cover_picture.is_some());
     assert_eq!(parsed.preview.dropped.images, 0);
 }
 

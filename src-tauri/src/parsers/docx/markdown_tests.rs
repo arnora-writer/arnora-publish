@@ -608,3 +608,25 @@ fn yaml_author_wins_over_the_title_page() {
     let parsed = parse_markdown_manuscript_text(&text, "file", None);
     assert_eq!(parsed.book.author.as_deref(), Some("M. Quill"));
 }
+
+#[test]
+fn a_markdown_manuscript_that_opens_with_a_picture_has_a_cover() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("cover.png"),
+        crate::test_images::png(20, 30, (9, 9, 9)),
+    )
+    .unwrap();
+    let path = dir.path().join("book.md");
+    std::fs::write(
+        &path,
+        "![The cover](cover.png)\n\n# Chapter One\n\nThe lamp was lit.\n\n# Chapter Two\n\nIt went out.\n",
+    )
+    .unwrap();
+    let parsed = super::super::parse_manuscript(&path, None).unwrap();
+    let cover = parsed.cover.expect("the opening picture is the cover");
+    assert_eq!(parsed.images.len(), 1);
+    assert_eq!(parsed.images[0].id, cover);
+    assert_eq!(parsed.preview.front_matter_paragraphs, 0);
+    assert!(!parsed.scenes.iter().any(|s| s.html.contains("<figure>")));
+}

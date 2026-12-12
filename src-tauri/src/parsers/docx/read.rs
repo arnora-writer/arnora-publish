@@ -307,6 +307,9 @@ pub(crate) struct Document {
     pub title: Option<String>,
     /// The images the paragraphs use, each once.
     pub images: Vec<ImportedImage>,
+    /// A cover image the file names apart from its text (an EPUB's
+    /// `cover-image`). Word and Markdown put theirs in the text.
+    pub cover: Option<ImportedImage>,
 }
 
 /// Take the images out of a paragraph: the text (if any is left) stays a

@@ -1465,17 +1465,24 @@ pub fn gather_inputs(
     Ok(inputs)
 }
 
-/// The cover image file named in the edition's settings, if any. A file
-/// that can't be read is a warning, not a failure.
+/// The cover image file named in the edition's settings or, when it names
+/// none, the cover picture the manuscript opens with. A file that can't be
+/// read is a warning, not a failure.
 pub fn read_cover(inputs: &PrintInputs, warnings: &mut Vec<String>) -> Option<Vec<u8>> {
-    let path = inputs
+    let Some(path) = inputs
         .edition
         .settings
         .ebook
         .cover_image_path
         .as_deref()
         .map(str::trim)
-        .filter(|p| !p.is_empty())?;
+        .filter(|p| !p.is_empty())
+    else {
+        return inputs
+            .cover
+            .and_then(|id| inputs.images.get(&id))
+            .map(|image| image.bytes.clone());
+    };
     match std::fs::read(path) {
         Ok(bytes) => Some(bytes),
         Err(e) => {

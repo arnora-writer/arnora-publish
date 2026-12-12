@@ -937,6 +937,7 @@ pub(crate) fn read_markdown_in(text: &str, base: Option<&Path>) -> MarkdownDocum
             dropped,
             title: front_matter.title.clone(),
             images,
+            cover: None,
         },
         front_matter,
     }

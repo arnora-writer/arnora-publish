@@ -355,3 +355,29 @@ fn a_version_2_file_learns_epub_sources_and_keeps_its_own() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+#[test]
+fn a_version_3_file_learns_the_book_cover() {
+    let conn = open_in_memory().unwrap();
+    let (book, _) = book_with_chapter(&conn);
+    // A file from 0.4.0: the book table has no cover column.
+    conn.execute_batch("ALTER TABLE book DROP COLUMN cover_asset_id; PRAGMA user_version = 3;")
+        .unwrap();
+    assert!(get_book_cover(&conn, &book.id).is_err());
+
+    initialize_schema(&conn).unwrap();
+    assert_eq!(pragma_i32(&conn, "user_version").unwrap(), SCHEMA_VERSION);
+    assert_eq!(get_book_cover(&conn, &book.id).unwrap(), None);
+    let image = ImportedImage::new("cover.png", crate::test_images::png(4, 6, (1, 2, 3))).unwrap();
+    sync_assets(&conn, &book.id, std::slice::from_ref(&image)).unwrap();
+    set_book_cover(&conn, &book.id, Some(&image.id)).unwrap();
+    assert_eq!(get_book_cover(&conn, &book.id).unwrap(), Some(image.id));
+    assert_eq!(
+        get_asset(&conn, &image.id).unwrap().map(|(name, _)| name),
+        Some("cover.png".into())
+    );
+    // Running it again changes nothing.
+    add_cover_asset(&conn).unwrap();
+    set_book_cover(&conn, &book.id, None).unwrap();
+    assert_eq!(get_book_cover(&conn, &book.id).unwrap(), None);
+}

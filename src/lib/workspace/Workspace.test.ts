@@ -8,6 +8,7 @@ import Workspace from "./Workspace.svelte";
 import { createAppState } from "$lib/app.svelte";
 import { bookFixture } from "../../test/fixtures";
 import type { BookSeries, Edition, MatterItem, PenNameProfile, Series } from "./types";
+import type { BookInfo } from "$lib/api/types";
 import {
   BOOK_ID,
   book,
@@ -219,10 +220,10 @@ afterEach(() => {
 const called = (cmd: string) => calls.filter(([c]) => c === cmd);
 const lastOf = <T>(items: T[]): T | undefined => items[items.length - 1];
 
-function renderWorkspace() {
+function renderWorkspace(patch: Partial<BookInfo> = {}) {
   const app = createAppState();
   const onClose = vi.spyOn(app, "closeBook").mockResolvedValue();
-  const info = bookFixture();
+  const info = { ...bookFixture(), ...patch };
   info.book.id = BOOK_ID;
   app.book = info;
   render(Workspace, { app, info });
@@ -1359,6 +1360,23 @@ describe("Workspace: export all and settings", { timeout: 20000 }, () => {
 });
 
 describe("Workspace: cover builder", { timeout: 20000 }, () => {
+  it("uses the manuscript's cover picture until another is chosen", async () => {
+    const cover_picture = { name: "cover.png", width_px: 1024, height_px: 1536 };
+    renderWorkspace({ cover_picture });
+    await screen.findByRole("tab", { name: /KDP Paperback/ });
+    await openSection(/^Cover/);
+    expect((await screen.findByTestId("cover-manuscript-front")).textContent).toMatch(
+      /cover\.png, 1024 × 1536/
+    );
+    cleanup();
+    editions = [edition({ name: "Ebook", kind: "epub", trim_size: null, paper: null })];
+    renderWorkspace({ cover_picture });
+    await screen.findByRole("tab", { name: /Ebook/ });
+    expect((await screen.findByTestId("ebook-manuscript-cover")).textContent).toMatch(
+      /from the manuscript \(cover\.png/
+    );
+  });
+
   it("edits the cover art, back text, colours and spine", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await mount();

@@ -1843,12 +1843,18 @@ pub(crate) fn read_epub(bytes: &[u8]) -> Result<EpubBook, DocxError> {
             })
         })
         .collect();
+    let cover = pkg.cover_image.as_deref().and_then(|path| {
+        let bytes = read_bytes(&mut walker.zip, path, MAX_IMAGE_BYTES).ok()??;
+        let name = path.rsplit('/').next().unwrap_or(path).to_string();
+        ImportedImage::new(name, bytes)
+    });
     Ok(EpubBook {
         document: Document {
             paragraphs,
             dropped: walker.dropped,
             title: pkg.title,
             images,
+            cover,
         },
         author: pkg.author,
         language: pkg.language,

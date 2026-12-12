@@ -59,7 +59,11 @@ Svelte 5 (runes) + TypeScript + Tailwind CSS v4 on Vite; Rust + Tauri 2; SQLite 
   `Inline::Note`. `print_layout` numbers notes per chapter, and `PrintDoc.files` hands
   the pictures to Typst. `PresetSettings.notes` picks footnotes or chapter endnotes in
   print; the ebook always uses endnotes. Preflight reads placed images from the Typst
-  frames for ppi and colour.
+  frames for ppi and colour. A picture alone before any text (or an EPUB's cover-image)
+  is the book's cover by default (`DocxOptions.cover_picture`: cover, page, skip):
+  `book.cover_asset_id` (schema 4) names the asset, `PrintInputs.cover` carries it, and
+  `epub::read_cover` / `cover_build::read_for` fall back to it when an edition chose no
+  art. Pictures in matter `content_html` are kept and placed too.
 - Series (`db/publish/series.rs`, schema 2): `series` rows live in the app library and
   in each book (synced like pen names, tombstone kind `series`), and `book_series` holds
   the book's series and number. `place_book_in_series` keeps the book's own entry in the

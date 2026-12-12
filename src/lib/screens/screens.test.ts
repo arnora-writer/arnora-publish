@@ -169,6 +169,29 @@ describe("ImportDialog", () => {
     expect(screen.getByText(/ornaments and lines such as \*\*\*/)).toBeTruthy();
   });
 
+  it("asks what the picture on the first page becomes", async () => {
+    mockedInvoke.mockImplementation(async () =>
+      previewFixture({
+        cover_picture: { name: "cover.png", width_px: 1024, height_px: 1536 },
+      })
+    );
+    const app = createAppState();
+    render(ImportDialog, { app });
+    app.importPath = "/books/ledger.docx";
+    const select = (await screen.findByLabelText(
+      "The picture on the first page"
+    )) as HTMLSelectElement;
+    expect(select.value).toBe("cover");
+    expect(screen.getByText(/cover\.png, 1024 × 1536 px/)).toBeTruthy();
+    await fireEvent.change(select, { target: { value: "page" } });
+    await waitFor(() =>
+      expect(mockedInvoke).toHaveBeenLastCalledWith(
+        "preview_manuscript_import",
+        expect.objectContaining({ options: expect.objectContaining({ cover_picture: "page" }) })
+      )
+    );
+  });
+
   it("offers to keep front matter in Markdown and reports a bad file", async () => {
     mockedInvoke.mockImplementation(async (_cmd: string, args?: unknown) => {
       const path = (args as { path?: string })?.path;

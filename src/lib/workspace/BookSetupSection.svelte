@@ -2,6 +2,7 @@
   import { Button, Checkbox, Field, Select } from "$lib/ui";
   import { open } from "@tauri-apps/plugin-dialog";
   import type { BookSeries, EbookSettings, Edition, PenNameProfile, Series, Store } from "./types";
+  import type { FoundPicture } from "$lib/api/types";
   import { publishApi } from "./api";
   import {
     STORES,
@@ -19,6 +20,7 @@
     edition,
     profiles,
     bookTitle,
+    coverPicture = null,
     printEditions = [],
     series = [],
     bookSeries = { series_id: null, series_number: null },
@@ -30,6 +32,8 @@
     edition: Edition;
     profiles: PenNameProfile[];
     bookTitle: string;
+    /** The cover picture the manuscript opens with, used when no cover is chosen. */
+    coverPicture?: FoundPicture | null;
     /** The book's print editions, for an ebook's print page numbers. */
     printEditions?: Edition[];
     /** Every series in the book file, and the book's place in one. */
@@ -226,6 +230,9 @@
     <h4 class="pw-label">Cover</h4>
     <p class="ws-help">
       {#if ebook.cover_image_path}<code class="pw-path">{fileNameOf(ebook.cover_image_path)}</code
+        >{:else if coverPicture}<span data-testid="ebook-manuscript-cover"
+          >The cover picture from the manuscript ({coverPicture.name}, {coverPicture.width_px} × {coverPicture.height_px}
+          px). Choose another to use a different one.</span
         >{:else}No cover yet. A JPEG about 1600 × 2560 px suits every store.{/if}
     </p>
     <div class="pw-row">

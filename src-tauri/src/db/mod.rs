@@ -23,7 +23,7 @@ pub const APPLICATION_ID: i32 = 0x4152_4E42;
 
 /// The schema this build writes. Bump it, and add a migration in
 /// [`initialize_schema`], when a table changes shape.
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
 
 #[derive(Debug, thiserror::Error)]
 pub enum BookFileError {
@@ -66,6 +66,10 @@ pub fn initialize_schema(conn: &Connection) -> Result<(), BookFileError> {
     // 3: a manuscript can come from an EPUB.
     if (1..3).contains(&version) {
         book::allow_epub_source(conn)?;
+    }
+    // 4: the book keeps the cover picture its manuscript opens with.
+    if (1..4).contains(&version) {
+        book::add_cover_asset(conn)?;
     }
     conn.execute_batch(&format!(
         "PRAGMA application_id = {APPLICATION_ID}; PRAGMA user_version = {SCHEMA_VERSION};"

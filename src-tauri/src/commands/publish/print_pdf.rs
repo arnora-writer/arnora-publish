@@ -80,11 +80,12 @@ pub fn gather_edition(
     let book = ir::build_book(conn, &edition.book_id)?;
     // An image the importer stored is always a PNG or JPEG; anything else
     // is left out of the layout.
-    let images = crate::db::get_assets(conn, &edition.book_id)
-        .map_err(|e| e.to_string())?
-        .into_iter()
-        .filter_map(|(id, bytes)| BookImage::from_bytes(bytes).map(|image| (id, image)))
-        .collect();
+    let images: std::collections::BTreeMap<Uuid, BookImage> =
+        crate::db::get_assets(conn, &edition.book_id)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter_map(|(id, bytes)| BookImage::from_bytes(bytes).map(|image| (id, image)))
+            .collect();
 
     // The book's series wins over the edition's own series text (files made
     // before series kept it there), so the EPUB metadata reads it too.
@@ -105,6 +106,9 @@ pub fn gather_edition(
         all,
     };
 
+    let cover = crate::db::get_book_cover(conn, &edition.book_id)
+        .map_err(|e| e.to_string())?
+        .filter(|id| images.contains_key(id));
     Ok(PrintInputs {
         book,
         edition,
@@ -115,6 +119,7 @@ pub fn gather_edition(
         trim_in,
         year,
         page_source: None,
+        cover,
         images,
     })
 }
