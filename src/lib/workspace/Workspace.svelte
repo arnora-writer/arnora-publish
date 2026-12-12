@@ -631,6 +631,7 @@
               {edition}
               {profiles}
               {bookTitle}
+              coverPicture={info.cover_picture ?? null}
               printEditions={editions.filter((e) => isPrint(e.kind))}
               onChange={change}
               onProfilesChanged={profilesChanged}
@@ -657,7 +658,12 @@
               onChange={change}
             />
           {:else if activeSection.id === "cover"}
-            <CoverSection {edition} onChange={change} onError={fail} />
+            <CoverSection
+              {edition}
+              coverPicture={info.cover_picture ?? null}
+              onChange={change}
+              onError={fail}
+            />
           {/if}
         {/key}
       </section>

@@ -315,6 +315,9 @@ pub struct PrintInputs {
     pub page_source: Option<Box<PrintInputs>>,
     /// The manuscript's images, by asset id.
     pub images: BTreeMap<Uuid, BookImage>,
+    /// The cover picture the manuscript opens with (one of `images`), used
+    /// when the edition chooses no cover art of its own.
+    pub cover: Option<Uuid>,
     pub series: SeriesContext,
 }
 
@@ -874,14 +877,17 @@ fn convert_blocks(
 
 /// Matter blocks: no openers, and optionally no indents and centred lines.
 /// Matter has no images or notes of its own.
-fn matter_blocks(blocks: &[Block], centered: bool) -> Vec<PrintBlock> {
+fn matter_blocks(
+    blocks: &[Block],
+    centered: bool,
+    images: &BTreeMap<Uuid, BookImage>,
+) -> Vec<PrintBlock> {
     let plain = |_: PrintOverrides| Opener::default();
-    let images = BTreeMap::new();
     let c = Conv {
         after_break: &plain,
         break_ornament: true,
         verse: false,
-        images: &images,
+        images,
     };
     let mut out = convert_blocks(blocks, Opener::default(), &c, &mut Vec::new());
     if centered {
@@ -1006,7 +1012,7 @@ fn matter_section(
         MatterKind::Title => (MatterLayout::Title, Start::Recto, Vec::new()),
         MatterKind::Copyright => {
             let blocks = if has_content {
-                matter_blocks(&html_blocks, false)
+                matter_blocks(&html_blocks, false, &inputs.images)
             } else {
                 let template = profile
                     .and_then(|p| p.copyright_template.as_deref())
@@ -1022,7 +1028,7 @@ fn matter_section(
         MatterKind::Dedication | MatterKind::Epigraph => (
             MatterLayout::Centered,
             Start::Recto,
-            matter_blocks(&html_blocks, true),
+            matter_blocks(&html_blocks, true, &inputs.images),
         ),
         MatterKind::AlsoBy | MatterKind::AlsoInSeries => {
             let entries = match item.kind {
@@ -1039,7 +1045,7 @@ fn matter_section(
                     .collect(),
             };
             let blocks = if has_content {
-                matter_blocks(&html_blocks, true)
+                matter_blocks(&html_blocks, true, &inputs.images)
             } else {
                 Some(entries)
                     .map(|entries| {
@@ -1084,7 +1090,11 @@ fn matter_section(
                 .and_then(|p| p.bio_html.as_deref())
                 .map(super::ir::blocks_from_html)
                 .unwrap_or_default();
-            (MatterLayout::Flow, flow_start, matter_blocks(&bio, false))
+            (
+                MatterLayout::Flow,
+                flow_start,
+                matter_blocks(&bio, false, &inputs.images),
+            )
         }
         MatterKind::Newsletter
             if !has_content
@@ -1104,7 +1114,7 @@ fn matter_section(
             (
                 MatterLayout::Centered,
                 flow_start,
-                matter_blocks(&super::ir::blocks_from_html(html), true),
+                matter_blocks(&super::ir::blocks_from_html(html), true, &inputs.images),
             )
         }
         MatterKind::Newsletter if !has_content => {
@@ -1137,12 +1147,12 @@ fn matter_section(
         MatterKind::Newsletter => (
             MatterLayout::Centered,
             flow_start,
-            matter_blocks(&html_blocks, true),
+            matter_blocks(&html_blocks, true, &inputs.images),
         ),
         _ => (
             MatterLayout::Flow,
             flow_start,
-            matter_blocks(&html_blocks, false),
+            matter_blocks(&html_blocks, false, &inputs.images),
         ),
     };
 
@@ -1153,14 +1163,18 @@ fn matter_section(
     if !generated && blocks.is_empty() {
         return None;
     }
-    let display = matches!(
-        layout,
-        MatterLayout::HalfTitle
-            | MatterLayout::Title
-            | MatterLayout::Copyright
-            | MatterLayout::Centered
-            | MatterLayout::List
-    );
+    // A page that holds only a picture (a frontispiece) carries no folio.
+    let picture_only =
+        !blocks.is_empty() && blocks.iter().all(|b| matches!(b, PrintBlock::Image { .. }));
+    let display = picture_only
+        || matches!(
+            layout,
+            MatterLayout::HalfTitle
+                | MatterLayout::Title
+                | MatterLayout::Copyright
+                | MatterLayout::Centered
+                | MatterLayout::List
+        );
     let heading = item
         .title
         .as_deref()

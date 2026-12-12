@@ -28,6 +28,9 @@ pub struct BookInfo {
     pub book: BookMeta,
     pub source: Option<Source>,
     pub outline: Vec<ChapterOutline>,
+    /// The cover picture the manuscript opens with, which editions use
+    /// unless they choose their own.
+    pub cover_picture: Option<crate::parsers::docx::FoundPicture>,
 }
 
 /// One row of the book's outline: a part or a chapter, with its size.
@@ -55,6 +58,27 @@ pub fn outline(conn: &Connection, book_id: &uuid::Uuid) -> CmdResult<Vec<Chapter
     Ok(rows)
 }
 
+fn cover_picture(
+    conn: &Connection,
+    book_id: &uuid::Uuid,
+) -> CmdResult<Option<crate::parsers::docx::FoundPicture>> {
+    let Some(id) = db::get_book_cover(conn, book_id).map_err(err)? else {
+        return Ok(None);
+    };
+    let Some((name, data)) = db::get_asset(conn, &id).map_err(err)? else {
+        return Ok(None);
+    };
+    Ok(
+        crate::commands::publish::epub::sniff_image(&data).map(|info| {
+            crate::parsers::docx::FoundPicture {
+                name,
+                width_px: info.width,
+                height_px: info.height,
+            }
+        }),
+    )
+}
+
 pub fn book_info(path: &Path, conn: &Connection) -> CmdResult<BookInfo> {
     let book = db::get_book(conn)
         .map_err(err)?
@@ -63,6 +87,7 @@ pub fn book_info(path: &Path, conn: &Connection) -> CmdResult<BookInfo> {
         path: path.display().to_string(),
         source: db::get_source(conn, &book.id).map_err(err)?,
         outline: outline(conn, &book.id)?,
+        cover_picture: cover_picture(conn, &book.id)?,
         book,
     })
 }
@@ -92,6 +117,7 @@ pub fn insert_parsed(
         db::insert_scene(&tx, scene).map_err(err)?;
     }
     db::sync_assets(&tx, &parsed.book.id, &parsed.images).map_err(err)?;
+    db::set_book_cover(&tx, &parsed.book.id, parsed.cover.as_ref()).map_err(err)?;
     for item in &parsed.matter {
         crate::db::publish::insert_matter_item_in(&tx, item).map_err(err)?;
     }

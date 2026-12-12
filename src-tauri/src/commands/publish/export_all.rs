@@ -183,7 +183,7 @@ fn export_print(
         Ok(r) => out.files.extend([r.pdf_path, r.markdown_path]),
         Err(e) => out.error = Some(format!("The cover spec wasn't written: {e}")),
     }
-    if cover_build::wanted(&inputs.edition.settings.cover) {
+    if cover_build::wanted_for(inputs) {
         match write_cover(inputs, &path_in(folder, stem, " - Cover.pdf"), timestamp) {
             Ok(r) => {
                 out.warnings += r.preflight.len();

@@ -81,6 +81,34 @@ pub struct DocxOptions {
     /// matter page (title page, dedication, copyright…) or left out.
     /// Sections missing here use the detected role.
     pub section_roles: BTreeMap<String, SectionRole>,
+    /// What a picture alone at the very start of the manuscript (before any
+    /// text) becomes. An EPUB's own cover image counts as one.
+    pub cover_picture: CoverPicture,
+}
+
+/// What a picture that opens the manuscript, with no text before it,
+/// becomes. Printers take the cover as its own file, so by default it is the
+/// book's cover, not a page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CoverPicture {
+    /// The ebook cover and the print cover's front art, for every edition
+    /// that hasn't chosen its own.
+    #[default]
+    Cover,
+    /// A full-page picture in the front matter.
+    Page,
+    /// Left out.
+    Skip,
+}
+
+/// The picture found at the start of the manuscript, for the preview.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FoundPicture {
+    /// Its file name inside the manuscript.
+    pub name: String,
+    pub width_px: u32,
+    pub height_px: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -153,6 +181,9 @@ pub struct DocxPreview {
     /// Scrivener only: Draft items left out because "Include in Compile" is
     /// off, by title.
     pub skipped_documents: Vec<String>,
+    /// A picture alone at the start of the manuscript, which
+    /// [`DocxOptions::cover_picture`] decides about.
+    pub cover_picture: Option<FoundPicture>,
     /// The options this preview used, with every detected level filled in.
     pub options: DocxOptions,
 }
@@ -167,6 +198,9 @@ pub struct ParsedDocx {
     pub images: Vec<ImportedImage>,
     /// Front and back matter pages found in the manuscript.
     pub matter: Vec<MatterItem>,
+    /// The book's cover picture (one of `images`), when the manuscript opens
+    /// with one and [`DocxOptions::cover_picture`] keeps it as the cover.
+    pub cover: Option<uuid::Uuid>,
     pub preview: DocxPreview,
 }
 
@@ -686,6 +720,8 @@ fn level_label(level: u8, from_text: bool) -> String {
 struct Analysis {
     paragraphs: Vec<Paragraph>,
     images: Vec<ImportedImage>,
+    /// An EPUB's own cover image, which has no place in the text.
+    cover: Option<ImportedImage>,
     dropped: Dropped,
     core_title: Option<String>,
     from_text: bool,
@@ -715,6 +751,7 @@ fn analyse_document(doc: read::Document, options: Option<&DocxOptions>) -> Analy
     Analysis {
         paragraphs,
         images: doc.images,
+        cover: doc.cover,
         dropped: doc.dropped,
         core_title: doc.title,
         from_text,
@@ -729,6 +766,53 @@ pub(crate) fn file_stem(path: &Path) -> String {
         .filter(|s| !s.is_empty())
         .unwrap_or("Untitled")
         .to_string()
+}
+
+/// A figure paragraph showing image `id`.
+fn figure_of(id: uuid::Uuid, alt: &str) -> Paragraph {
+    Paragraph {
+        kind: ParaKind::Figure,
+        pieces: vec![Piece::Image(read::ImageRef {
+            id,
+            alt: alt.to_string(),
+            width_in: None,
+            caption: None,
+        })],
+    }
+}
+
+/// Take the picture the manuscript opens with out of the text before the
+/// first chapter: a figure (and its caption) with no text before it.
+/// Returns its image id, figure and caption.
+fn leading_picture(
+    front: &mut Vec<&Paragraph>,
+) -> Option<(uuid::Uuid, Paragraph, Option<Paragraph>)> {
+    let first = front.iter().position(|p| p.kind != ParaKind::Blank)?;
+    let figure = front[first];
+    let Some(Piece::Image(image)) = figure.pieces.first() else {
+        return None;
+    };
+    if figure.kind != ParaKind::Figure {
+        return None;
+    }
+    let id = image.id;
+    let caption = front
+        .get(first + 1)
+        .filter(|p| p.kind == ParaKind::Caption)
+        .map(|p| (*p).clone());
+    let end = first + 1 + usize::from(caption.is_some());
+    let figure = figure.clone();
+    front.drain(..end);
+    Some((id, figure, caption))
+}
+
+fn found_picture(image: &ImportedImage) -> Option<FoundPicture> {
+    let info = crate::commands::publish::epub::sniff_image(&image.data)?;
+    Some(FoundPicture {
+        name: image.name.clone(),
+        width_px: info.width,
+        height_px: info.height,
+    })
 }
 
 /// Turn the outline into the book, chapters and scenes to insert, plus
@@ -856,20 +940,54 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         matter_items.push(item);
     }
 
-    let front_words: u32 = outline.front.iter().map(|p| words(&p.text())).sum();
+    // A picture alone before any text opens the book: its cover, unless the
+    // writer chose a picture page or to leave it out. An EPUB names its
+    // cover apart from the text.
+    let mut front = outline.front.clone();
+    let lead = match &analysis.cover {
+        Some(image) => Some((image.id, figure_of(image.id, ""), None)),
+        None => leading_picture(&mut front),
+    };
+    let mut cover = None;
+    let mut cover_picture = None;
+    if let Some((id, figure, caption)) = lead {
+        cover_picture = analysis
+            .images
+            .iter()
+            .chain(analysis.cover.as_ref())
+            .find(|i| i.id == id)
+            .and_then(found_picture);
+        match options.cover_picture {
+            CoverPicture::Cover => cover = Some(id),
+            CoverPicture::Page => {
+                let mut item = MatterItem::new(book.id, MatterKind::Custom, Placement::Front, 0);
+                item.content_html = figure_html(&figure, caption.as_ref());
+                for other in matter_items
+                    .iter_mut()
+                    .filter(|m| m.placement == Placement::Front)
+                {
+                    other.position += 1;
+                }
+                matter_items.insert(0, item);
+            }
+            CoverPicture::Skip => {}
+        }
+    }
+
+    let front_words: u32 = front.iter().map(|p| words(&p.text())).sum();
     let has_chapter = builds.iter().any(|c| !c.is_part);
-    let keep_front = !outline.front.is_empty() && (options.keep_front_matter || !has_chapter);
+    let keep_front = !front.is_empty() && (options.keep_front_matter || !has_chapter);
     if keep_front {
         let title = if has_chapter {
             "Front Matter".to_string()
         } else {
             book_title.clone()
         };
-        let mut front = ChapterBuild::new(title.clone(), title, false);
-        for p in &outline.front {
-            front.push(p);
+        let mut front_build = ChapterBuild::new(title.clone(), title, false);
+        for p in &front {
+            front_build.push(p);
         }
-        builds.insert(0, front);
+        builds.insert(0, front_build);
     }
 
     let mut chapters = Vec::new();
@@ -935,13 +1053,21 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
     }
     levels.sort_by_key(|l| l.level);
 
-    // Only the images and notes that made it into a scene.
+    // Only the images that made it into a scene, a matter page or the cover.
     let images: Vec<ImportedImage> = analysis
         .images
         .iter()
+        .chain(
+            analysis
+                .cover
+                .as_ref()
+                .filter(|c| !analysis.images.iter().any(|i| i.id == c.id)),
+        )
         .filter(|image| {
             let src = format!("asset:{}", image.id);
-            scenes.iter().any(|s| s.html.contains(&src))
+            cover == Some(image.id)
+                || scenes.iter().any(|s| s.html.contains(&src))
+                || matter_items.iter().any(|m| m.content_html.contains(&src))
         })
         .cloned()
         .collect();
@@ -960,7 +1086,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         chapters: summaries,
         sections,
         matter_count: matter_items.len() as u32,
-        front_matter_paragraphs: outline.front.len() as u32,
+        front_matter_paragraphs: front.len() as u32,
         front_matter_words: front_words,
         front_matter_kept: keep_front,
         skipped_part_paragraphs: outline.skipped_part_paragraphs,
@@ -970,6 +1096,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         image_count: images.len() as u32,
         note_count,
         skipped_documents: Vec::new(),
+        cover_picture,
         options: effective,
     };
     ParsedDocx {
@@ -979,6 +1106,7 @@ fn assemble(analysis: &Analysis, name_fallback: String) -> ParsedDocx {
         scenes,
         images,
         matter: matter_items,
+        cover,
         preview,
     }
 }

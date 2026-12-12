@@ -31,7 +31,9 @@ pub fn initialize(conn: &Connection) -> Result<()> {
             author TEXT,
             language TEXT NOT NULL DEFAULT 'en',
             created_at TEXT NOT NULL,
-            modified_at TEXT NOT NULL
+            modified_at TEXT NOT NULL,
+            -- The cover picture the manuscript opens with (a row of assets).
+            cover_asset_id TEXT
         );
 
         -- The file the manuscript was imported from, for Update manuscript.
@@ -356,6 +358,48 @@ pub fn allow_epub_source(conn: &Connection) -> Result<()> {
          ALTER TABLE source_new RENAME TO source;
          RELEASE allow_epub_source;",
     )
+}
+
+/// Schema 4: the book can carry the cover picture its manuscript opens with.
+pub fn add_cover_asset(conn: &Connection) -> Result<()> {
+    let has_column = conn
+        .prepare("SELECT 1 FROM pragma_table_info('book') WHERE name = 'cover_asset_id'")?
+        .exists([])?;
+    if !has_column {
+        conn.execute_batch("ALTER TABLE book ADD COLUMN cover_asset_id TEXT")?;
+    }
+    Ok(())
+}
+
+/// The cover picture the manuscript opens with: an asset id. Editions that
+/// choose no cover of their own use it.
+pub fn get_book_cover(conn: &Connection, book_id: &Uuid) -> Result<Option<Uuid>> {
+    let raw: Option<Option<String>> = conn
+        .query_row(
+            "SELECT cover_asset_id FROM book WHERE id = ?1",
+            params![book_id.to_string()],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(raw.flatten().and_then(|id| Uuid::parse_str(&id).ok()))
+}
+
+pub fn set_book_cover(conn: &Connection, book_id: &Uuid, cover: Option<&Uuid>) -> Result<()> {
+    conn.execute(
+        "UPDATE book SET cover_asset_id = ?2 WHERE id = ?1",
+        params![book_id.to_string(), cover.map(Uuid::to_string)],
+    )?;
+    Ok(())
+}
+
+/// One stored image's bytes.
+pub fn get_asset(conn: &Connection, id: &Uuid) -> Result<Option<(String, Vec<u8>)>> {
+    conn.query_row(
+        "SELECT name, data FROM assets WHERE id = ?1",
+        params![id.to_string()],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+    .optional()
 }
 
 pub fn set_source(conn: &Connection, book_id: &Uuid, source: &Source) -> Result<()> {

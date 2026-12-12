@@ -9,7 +9,13 @@
     manuscriptKind,
     sectionRoleName,
   } from "$lib/api/book";
-  import type { HeadingRole, ImportOptions, ImportPreview, SectionRole } from "$lib/api/types";
+  import type {
+    CoverPicture,
+    HeadingRole,
+    ImportOptions,
+    ImportPreview,
+    SectionRole,
+  } from "$lib/api/types";
 
   let { app }: { app: AppState } = $props();
 
@@ -25,6 +31,12 @@
     { value: "0", label: "No, empty lines are just spacing" },
     { value: "1", label: "Yes, one empty line or more" },
     { value: "2", label: "Yes, two empty lines or more" },
+  ];
+
+  const COVER_OPTIONS: { value: CoverPicture; label: string }[] = [
+    { value: "cover", label: "The book's cover" },
+    { value: "page", label: "A picture page inside the book" },
+    { value: "skip", label: "Leave it out" },
   ];
 
   const TITLES = {
@@ -130,6 +142,10 @@
     return `${count} found${shown ? `, such as ${shown}` : ""}.`;
   }
 
+  function coverHelper(picture: { name: string; width_px: number; height_px: number }) {
+    return `${picture.name}, ${picture.width_px} × ${picture.height_px} px. As the cover, every edition uses it until you choose another: the ebook's cover and the print cover's front. Printers take the cover as its own file, so it isn't printed as a page.`;
+  }
+
   const s = (n: number) => (n === 1 ? "" : "s");
 </script>
 
@@ -200,6 +216,16 @@
             ? "Section breaks, ornaments and lines such as *** always start a new scene."
             : "Lines such as ***, # and ⁂ always start a new scene."}
         </p>
+        {#if preview.cover_picture}
+          <Select
+            label="The picture on the first page"
+            value={options.cover_picture ?? "cover"}
+            options={COVER_OPTIONS}
+            helper={coverHelper(preview.cover_picture)}
+            disabled={creating}
+            onChange={(v) => change({ cover_picture: v as CoverPicture })}
+          />
+        {/if}
         {#if preview.front_matter_paragraphs > 0}
           <Checkbox
             label="Keep the text before the first chapter"

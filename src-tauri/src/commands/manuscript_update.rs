@@ -486,6 +486,7 @@ pub fn apply_update(
     };
     db::set_source(&tx, book_id, &new_source).map_err(err)?;
     db::sync_assets(&tx, book_id, &parsed.images).map_err(err)?;
+    db::set_book_cover(&tx, book_id, parsed.cover.as_ref()).map_err(err)?;
     db::touch_book(&tx, book_id).map_err(err)?;
     tx.commit().map_err(err)?;
     Ok(plan.summary)

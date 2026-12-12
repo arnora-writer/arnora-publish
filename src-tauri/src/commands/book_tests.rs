@@ -335,3 +335,81 @@ fn matter_found_in_the_manuscript_goes_into_the_book_file() {
     let built = ir::build_book(&open.conn, &open.book_id).unwrap();
     assert_eq!(chapters(&built).len(), 2);
 }
+
+#[test]
+fn a_manuscript_that_opens_with_a_picture_gives_every_edition_a_cover() {
+    use crate::commands::publish::{cover_build, create_edition_in, epub, print_pdf};
+    use crate::db::publish::EditionKind;
+
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("cover.png"),
+        crate::test_images::png(200, 300, (120, 30, 30)),
+    )
+    .unwrap();
+    let source = dir.path().join("ledger.md");
+    std::fs::write(
+        &source,
+        "![Cover](cover.png)\n\n# Chapter One\n\nThe lamp was lit.\n\n# Chapter Two\n\nIt went out.\n",
+    )
+    .unwrap();
+    let open = create_book(&source, &dir.path().join("ledger.arnorabook"), None).unwrap();
+    let info = book_info(&open.path, &open.conn).unwrap();
+    let found = info
+        .cover_picture
+        .expect("the book shows its cover picture");
+    assert_eq!(
+        (found.name.as_str(), found.width_px, found.height_px),
+        ("cover.png", 200, 300)
+    );
+
+    // The ebook uses it when it has no cover of its own.
+    let mut ebook =
+        create_edition_in(&open.conn, &open.book_id, "Ebook", EditionKind::Epub).unwrap();
+    let inputs = epub::gather_inputs(&open.conn, &ebook.id, 2026).unwrap();
+    let mut warnings = Vec::new();
+    let cover = epub::read_cover(&inputs, &mut warnings).expect("the manuscript's cover");
+    assert_eq!(cover, crate::test_images::png(200, 300, (120, 30, 30)));
+    assert!(warnings.is_empty());
+    // A cover chosen for the edition wins.
+    let own = dir.path().join("own.png");
+    std::fs::write(&own, crate::test_images::png(10, 10, (0, 0, 0))).unwrap();
+    ebook.settings.ebook.cover_image_path = Some(own.display().to_string());
+    crate::db::publish::update_edition(&open.conn, &ebook).unwrap();
+    let inputs = epub::gather_inputs(&open.conn, &ebook.id, 2026).unwrap();
+    assert_eq!(
+        epub::read_cover(&inputs, &mut warnings).unwrap(),
+        crate::test_images::png(10, 10, (0, 0, 0))
+    );
+
+    // The print cover uses it as front art.
+    let mut print = create_edition_in(
+        &open.conn,
+        &open.book_id,
+        "Paperback",
+        EditionKind::Paperback,
+    )
+    .unwrap();
+    print.trim_size = Some("6x9".into());
+    crate::db::publish::update_edition(&open.conn, &print).unwrap();
+    let inputs = print_pdf::gather_inputs(&open.conn, &print.id, 2026).unwrap();
+    assert!(cover_build::wanted_for(&inputs));
+    assert!(!cover_build::wanted(&inputs.edition.settings.cover));
+    let art = cover_build::read_for(&inputs);
+    assert_eq!(
+        art.front.map(|a| (a.info.width, a.info.height)),
+        Some((200, 300))
+    );
+
+    // Leaving it out on Update manuscript takes the cover away.
+    let options = crate::parsers::docx::DocxOptions {
+        cover_picture: crate::parsers::docx::CoverPicture::Skip,
+        ..Default::default()
+    };
+    let mut conn = open.conn;
+    crate::commands::manuscript_update::apply_update(&mut conn, &open.book_id, None, Some(options))
+        .unwrap();
+    assert_eq!(db::get_book_cover(&conn, &open.book_id).unwrap(), None);
+    assert!(db::get_assets(&conn, &open.book_id).unwrap().is_empty());
+    assert_eq!(book_info(&open.path, &conn).unwrap().cover_picture, None);
+}

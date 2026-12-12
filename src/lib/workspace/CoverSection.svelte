@@ -3,14 +3,18 @@
   import { Button, Checkbox, Field } from "$lib/ui";
   import { open } from "@tauri-apps/plugin-dialog";
   import type { CoverSettings, Edition } from "./types";
+  import type { FoundPicture } from "$lib/api/types";
   import { coverSettings, fileNameOf, isCoverColour, optionalText } from "./model";
 
   let {
     edition,
+    coverPicture = null,
     onChange,
     onError,
   }: {
     edition: Edition;
+    /** The cover picture the manuscript opens with: the front art when none is chosen. */
+    coverPicture?: FoundPicture | null;
     onChange: (patch: Partial<Edition>) => void;
     onError: (message: string) => void;
   } = $props();
@@ -88,6 +92,10 @@
     <h4 class="pw-label">{art.label}</h4>
     <p class="ws-help">
       {#if cover[art.key]}<code class="pw-path">{fileNameOf(cover[art.key]!)}</code
+        >{:else if art.key === "front_image_path" && coverPicture}<span
+          data-testid="cover-manuscript-front"
+          >The cover picture from the manuscript ({coverPicture.name}, {coverPicture.width_px} × {coverPicture.height_px}
+          px). For print it should be the finished front at 300 ppi; choose another if it's smaller.</span
         >{:else}{art.empty}{/if}
     </p>
     <div class="pw-row">

@@ -48,6 +48,7 @@ fn inputs() -> PrintInputs {
         year: 2026,
         page_source: None,
         images: Default::default(),
+        cover: None,
         series: Default::default(),
     }
 }
@@ -734,4 +735,27 @@ fn matter_pages_never_get_drop_caps() {
         }
     }
     assert_eq!(seen, pages.len());
+}
+
+#[test]
+fn a_picture_on_a_matter_page_is_placed_and_its_file_handed_over() {
+    let mut i = inputs();
+    let id = Uuid::new_v4();
+    let image = BookImage::from_bytes(crate::test_images::png(20, 30, (5, 5, 5))).unwrap();
+    let file = image.file_name(&id);
+    i.images.insert(id, image);
+    i.book.sections.push(chapter(1, "One", "<p>Text.</p>"));
+    matter(
+        &mut i,
+        MatterKind::Custom,
+        Placement::Front,
+        &format!("<figure><img src=\"asset:{id}\" alt=\"\"/></figure>"),
+    );
+    let doc = build_print_doc(&i, false);
+    let placed = doc.sections.iter().any(|s| {
+        matches!(s, PrintSection::Matter { blocks, folio: false, .. }
+            if blocks.iter().any(|b| matches!(b, PrintBlock::Image { file: f, .. } if *f == file)))
+    });
+    assert!(placed, "the picture page shows its picture");
+    assert!(doc.files.iter().any(|(name, _)| *name == file));
 }

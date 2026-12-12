@@ -42,6 +42,8 @@ export interface BookInfo {
   book: BookMeta;
   source: Source | null;
   outline: ChapterOutline[];
+  /** The cover picture the manuscript opens with, used by editions with no cover of their own. */
+  cover_picture?: FoundPicture | null;
 }
 
 /** `library::RecentBook` */
@@ -81,6 +83,18 @@ export interface ImportOptions {
   keep_front_matter: boolean;
   /** What each section becomes, by its heading as written. Missing: detected. */
   section_roles: Record<string, SectionRole>;
+  /** What a picture alone at the start of the manuscript becomes. Missing: cover. */
+  cover_picture?: CoverPicture;
+}
+
+/** `parsers::docx::CoverPicture` */
+export type CoverPicture = "cover" | "page" | "skip";
+
+/** `parsers::docx::FoundPicture` */
+export interface FoundPicture {
+  name: string;
+  width_px: number;
+  height_px: number;
 }
 
 export interface LevelSummary {
@@ -144,6 +158,8 @@ export interface ImportPreview {
   note_count?: number;
   /** Scrivener only: Draft items left out because Include in Compile is off. */
   skipped_documents: string[];
+  /** A picture alone at the start of the manuscript. Missing before 0.4.1. */
+  cover_picture?: FoundPicture | null;
   options: ImportOptions;
 }
 

@@ -908,3 +908,145 @@ fn matter_between_chapters_keeps_its_usual_place() {
     assert_eq!(parsed.matter[0].placement, Placement::Back);
     assert_eq!(parsed.book.author, None);
 }
+
+/// A Word file that opens with a page holding only a picture, anchored the
+/// way Google Docs writes it, inside an empty Heading 1 with a page break.
+fn cover_docx(before: &str, about_photo: bool) -> Vec<u8> {
+    let anchored = drawing("rIdImg", "", 5_100_761)
+        .replace("<wp:inline", "<wp:anchor")
+        .replace("</wp:inline>", "</wp:anchor>");
+    let photo = if about_photo {
+        format!("<w:p>{}</w:p>", drawing("rIdPhoto", "The author", 0))
+    } else {
+        String::new()
+    };
+    let body = [
+        before.to_string(),
+        format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:br w:type="page"/></w:r>{anchored}</w:p>"#
+        ),
+        p("Heading1", "Dedication"),
+        p("", "For the keepers of small lights."),
+        p("Heading1", "Chapter One"),
+        p("", "The lamp was lit."),
+        p("Heading1", "About the Author"),
+        photo,
+        p("", "Mara Quill lives by the sea."),
+    ]
+    .concat();
+    let rels = format!(
+        r#"<Relationships><Relationship Id="rIdImg" Type="{REL_IMAGE}" Target="media/cover.png"/><Relationship Id="rIdPhoto" Type="{REL_IMAGE}" Target="media/photo.png"/></Relationships>"#
+    );
+    package_bytes(&[
+        ("word/document.xml", document(&body).into_bytes()),
+        (
+            "word/styles.xml",
+            format!(r#"<w:styles xmlns:w="{W}">{}</w:styles>"#, heading_styles()).into_bytes(),
+        ),
+        ("word/_rels/document.xml.rels", rels.into_bytes()),
+        (
+            "word/media/cover.png",
+            crate::test_images::png(20, 30, (200, 40, 40)),
+        ),
+        (
+            "word/media/photo.png",
+            crate::test_images::png(10, 10, (40, 40, 200)),
+        ),
+    ])
+}
+
+#[test]
+fn a_picture_alone_on_the_first_page_is_the_cover() {
+    let parsed = parse(&cover_docx("", false), None);
+    let cover = parsed.cover.expect("the opening picture is the cover");
+    let image = parsed.images.iter().find(|i| i.id == cover).unwrap();
+    assert_eq!(image.name, "cover.png");
+    assert_eq!(
+        parsed.preview.cover_picture,
+        Some(super::FoundPicture {
+            name: "cover.png".into(),
+            width_px: 20,
+            height_px: 30,
+        })
+    );
+    // It isn't text before the first chapter, and it isn't in the prose.
+    assert_eq!(parsed.preview.front_matter_paragraphs, 0);
+    assert!(!parsed.chapters.iter().any(|c| c.title == "Front Matter"));
+    assert!(!parsed.scenes.iter().any(|s| s.html.contains("<figure>")));
+    let kinds: Vec<_> = parsed.matter.iter().map(|m| (m.kind, m.position)).collect();
+    assert_eq!(
+        kinds,
+        [(MatterKind::Dedication, 0), (MatterKind::AboutAuthor, 0)]
+    );
+    assert_eq!(parsed.preview.options.cover_picture, CoverPicture::Cover);
+}
+
+#[test]
+fn the_opening_picture_can_be_a_picture_page_or_left_out() {
+    let page = DocxOptions {
+        cover_picture: CoverPicture::Page,
+        ..DocxOptions::default()
+    };
+    let parsed = parse(&cover_docx("", false), Some(&page));
+    assert_eq!(parsed.cover, None);
+    let id = parsed.images[0].id;
+    let first = &parsed.matter[0];
+    assert_eq!(
+        (
+            first.kind,
+            first.placement,
+            first.position,
+            first.title.as_deref()
+        ),
+        (MatterKind::Custom, Placement::Front, 0, None)
+    );
+    assert_eq!(
+        first.content_html,
+        format!("<figure><img src=\"asset:{id}\" alt=\"\" data-width-in=\"5.58\"/></figure>")
+    );
+    assert_eq!(
+        (parsed.matter[1].kind, parsed.matter[1].position),
+        (MatterKind::Dedication, 1)
+    );
+
+    let skip = DocxOptions {
+        cover_picture: CoverPicture::Skip,
+        ..DocxOptions::default()
+    };
+    let parsed = parse(&cover_docx("", false), Some(&skip));
+    assert_eq!(parsed.cover, None);
+    assert!(parsed.images.is_empty());
+    assert!(
+        parsed.preview.cover_picture.is_some(),
+        "still shown in the preview"
+    );
+    assert_eq!(parsed.matter[0].kind, MatterKind::Dedication);
+}
+
+#[test]
+fn a_picture_after_opening_text_is_not_the_cover() {
+    let parsed = parse(
+        &cover_docx(&p("", "A note before the picture."), false),
+        None,
+    );
+    assert_eq!(parsed.cover, None);
+    assert_eq!(parsed.preview.cover_picture, None);
+    assert_eq!(parsed.preview.front_matter_paragraphs, 2);
+}
+
+#[test]
+fn pictures_on_matter_pages_are_kept() {
+    let parsed = parse(&cover_docx("", true), None);
+    let photo = parsed
+        .images
+        .iter()
+        .find(|i| i.name == "photo.png")
+        .unwrap();
+    let about = parsed
+        .matter
+        .iter()
+        .find(|m| m.kind == MatterKind::AboutAuthor)
+        .unwrap();
+    assert!(about.content_html.contains(&format!("asset:{}", photo.id)));
+    assert_eq!(parsed.images.len(), 2);
+}

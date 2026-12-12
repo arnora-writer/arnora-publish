@@ -89,6 +89,31 @@ fn read_art(path: Option<&str>, what: &str, issues: &mut Vec<Issue>) -> Option<A
     }
 }
 
+/// Read every piece of art the edition's cover settings name. With no front
+/// art chosen, the front is the cover picture the manuscript opens with.
+pub fn read_for(inputs: &PrintInputs) -> CoverArt {
+    let settings = &inputs.edition.settings.cover;
+    let mut art = read(settings);
+    if art.front.is_none() && !has_path(settings.front_image_path.as_deref()) {
+        art.front = manuscript_cover(inputs);
+    }
+    art
+}
+
+/// The manuscript's own cover picture, as front art.
+fn manuscript_cover(inputs: &PrintInputs) -> Option<Art> {
+    let image = inputs.cover.and_then(|id| inputs.images.get(&id))?;
+    let info = sniff_image(&image.bytes)?;
+    Some(Art {
+        bytes: image.bytes.clone(),
+        info,
+    })
+}
+
+fn has_path(path: Option<&str>) -> bool {
+    path.is_some_and(|p| !p.trim().is_empty())
+}
+
 /// Read every piece of art the settings name.
 pub fn read(settings: &CoverSettings) -> CoverArt {
     let mut issues = Vec::new();
@@ -422,7 +447,7 @@ pub fn preview(
     inputs: &PrintInputs,
     width_px: u32,
 ) -> Result<CoverPreview, String> {
-    let art = read(&inputs.edition.settings.cover);
+    let art = read_for(inputs);
     let mut preflight = check(spec, &inputs.edition.settings.cover, &art);
     let built = build(spec, inputs, &art, true)?;
     preflight.extend(built.issues.iter().cloned());
@@ -460,7 +485,7 @@ pub fn write(
     path: &str,
     timestamp: Datetime,
 ) -> Result<CoverReport, String> {
-    let art = read(&inputs.edition.settings.cover);
+    let art = read_for(inputs);
     let mut issues = check(spec, &inputs.edition.settings.cover, &art);
     let built = if super::preflight::error_count(&issues) == 0 {
         let built = build(spec, inputs, &art, false)?;
@@ -494,10 +519,13 @@ pub fn write(
 
 /// Whether an edition has asked for a cover (has front art chosen).
 pub fn wanted(settings: &CoverSettings) -> bool {
-    settings
-        .front_image_path
-        .as_deref()
-        .is_some_and(|p| !p.trim().is_empty())
+    has_path(settings.front_image_path.as_deref())
+}
+
+/// Whether Export all makes this edition's cover: it has front art chosen,
+/// or the manuscript opens with a cover picture.
+pub fn wanted_for(inputs: &PrintInputs) -> bool {
+    wanted(&inputs.edition.settings.cover) || manuscript_cover(inputs).is_some()
 }
 
 #[cfg(test)]

@@ -442,6 +442,7 @@ pub fn parse_scrivener(path: &Path) -> Result<ParsedDocx, ScrivenerError> {
         image_count: count(pictures.images.len()),
         note_count: 0,
         skipped_documents: skipped,
+        cover_picture: None,
         options: DocxOptions::default(),
     };
     Ok(ParsedDocx {
@@ -451,6 +452,7 @@ pub fn parse_scrivener(path: &Path) -> Result<ParsedDocx, ScrivenerError> {
         scenes,
         images: pictures.images,
         matter: Vec::new(),
+        cover: None,
         preview,
     })
 }
