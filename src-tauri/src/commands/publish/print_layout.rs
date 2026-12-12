@@ -1009,7 +1009,15 @@ fn matter_section(
 
     let (layout, start, blocks) = match item.kind {
         MatterKind::HalfTitle => (MatterLayout::HalfTitle, Start::Recto, Vec::new()),
-        MatterKind::Title => (MatterLayout::Title, Start::Recto, Vec::new()),
+        // A title page picture from the manuscript stands in for the
+        // generated title page.
+        MatterKind::Title => {
+            let picture: Vec<PrintBlock> = matter_blocks(&html_blocks, true, &inputs.images)
+                .into_iter()
+                .filter(|b| matches!(b, PrintBlock::Image { .. }))
+                .collect();
+            (MatterLayout::Title, Start::Recto, picture)
+        }
         MatterKind::Copyright => {
             let blocks = if has_content {
                 matter_blocks(&html_blocks, false, &inputs.images)

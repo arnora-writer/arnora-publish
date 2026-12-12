@@ -727,6 +727,7 @@ a {{\n  color: inherit;\n  text-decoration: underline;\n}}\n\
 section.titlepage {{\n  text-align: center;\n  margin-top: 4em;\n}}\n\
 section.titlepage h1 {{\n  text-align: center;\n  font-size: 2em;\n  margin: 0 0 0.5em;\n}}\n\
 section.titlepage p {{\n  text-indent: 0;\n  text-align: center;\n}}\n\
+section.titlepage.picture {{\n  margin-top: 0;\n}}\n\
 .subtitle {{\n  font-style: italic;\n}}\n\
 .series-line {{\n  font-size: 0.9em;\n  letter-spacing: 0.04em;\n  margin-top: 1em;\n}}\n\
 .byline {{\n  margin-top: 2em;\n  font-variant: small-caps;\n  letter-spacing: 0.05em;\n}}\n\
@@ -872,6 +873,15 @@ fn build_docs(
                 };
                 match layout {
                     MatterLayout::HalfTitle => unreachable!("skipped above"),
+                    MatterLayout::Title if !blocks.is_empty() => {
+                        // The manuscript's own title page picture.
+                        doc_title = "Title Page".into();
+                        body.push_str(
+                            "<section class=\"titlepage picture\" epub:type=\"titlepage\">\n",
+                        );
+                        blocks_html(blocks, ctx, &mut body);
+                        body.push_str("</section>\n");
+                    }
                     MatterLayout::Title => {
                         doc_title = "Title Page".into();
                         body.push_str("<section class=\"titlepage\" epub:type=\"titlepage\">\n");

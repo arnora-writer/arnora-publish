@@ -83,12 +83,12 @@ export interface ImportOptions {
   keep_front_matter: boolean;
   /** What each section becomes, by its heading as written. Missing: detected. */
   section_roles: Record<string, SectionRole>;
-  /** What a picture alone at the start of the manuscript becomes. Missing: cover. */
+  /** What a picture alone at the start of the manuscript becomes. Missing: title page. */
   cover_picture?: CoverPicture;
 }
 
 /** `parsers::docx::CoverPicture` */
-export type CoverPicture = "cover" | "page" | "skip";
+export type CoverPicture = "title_page" | "cover" | "page" | "skip";
 
 /** `parsers::docx::FoundPicture` */
 export interface FoundPicture {

@@ -213,7 +213,8 @@ fn chapter_title_lines_ornaments_and_scene_breaks_are_read() {
     assert_eq!(parsed.preview.image_count, 1);
     let cover = parsed.cover.expect("the EPUB's cover is the book's cover");
     assert!(parsed.images.iter().any(|i| i.id == cover));
-    assert!(parsed.preview.cover_picture.is_some());
+    // The cover isn't an opening picture to decide about.
+    assert_eq!(parsed.preview.cover_picture, None);
     assert_eq!(parsed.preview.dropped.images, 0);
 }
 

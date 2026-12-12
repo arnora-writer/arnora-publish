@@ -34,6 +34,7 @@
   ];
 
   const COVER_OPTIONS: { value: CoverPicture; label: string }[] = [
+    { value: "title_page", label: "The title page" },
     { value: "cover", label: "The book's cover" },
     { value: "page", label: "A picture page inside the book" },
     { value: "skip", label: "Leave it out" },
@@ -142,8 +143,20 @@
     return `${count} found${shown ? `, such as ${shown}` : ""}.`;
   }
 
-  function coverHelper(picture: { name: string; width_px: number; height_px: number }) {
-    return `${picture.name}, ${picture.width_px} × ${picture.height_px} px. As the cover, every edition uses it until you choose another: the ebook's cover and the print cover's front. Printers take the cover as its own file, so it isn't printed as a page.`;
+  const COVER_HELP: Record<CoverPicture, string> = {
+    title_page:
+      "It takes the place of the text title page, in print and in the ebook, as many ebooks show a black and white title page after the colour cover.",
+    cover:
+      "Every edition uses it as its cover until you choose another: the ebook's cover and the print cover's front. Printers take the cover as its own file, so it isn't printed as a page.",
+    page: "It gets a page of its own at the very front of the book.",
+    skip: "It isn't kept.",
+  };
+
+  function coverHelper(
+    picture: { name: string; width_px: number; height_px: number },
+    choice: CoverPicture
+  ) {
+    return `${picture.name}, ${picture.width_px} × ${picture.height_px} px. ${COVER_HELP[choice]}`;
   }
 
   const s = (n: number) => (n === 1 ? "" : "s");
@@ -219,9 +232,9 @@
         {#if preview.cover_picture}
           <Select
             label="The picture on the first page"
-            value={options.cover_picture ?? "cover"}
+            value={options.cover_picture ?? "title_page"}
             options={COVER_OPTIONS}
-            helper={coverHelper(preview.cover_picture)}
+            helper={coverHelper(preview.cover_picture, options.cover_picture ?? "title_page")}
             disabled={creating}
             onChange={(v) => change({ cover_picture: v as CoverPicture })}
           />

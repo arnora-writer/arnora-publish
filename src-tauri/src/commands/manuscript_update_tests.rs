@@ -517,3 +517,63 @@ fn an_epub_update_keeps_the_sections_the_writer_chose() {
     assert_eq!((update.added, update.removed, update.changed), (0, 0, 0));
     assert!(update.matter_added.is_empty());
 }
+
+#[test]
+fn an_update_adds_a_new_title_page_picture_once() {
+    use crate::db::publish::{get_matter_items, MatterKind};
+    let text = "# Dedication\n\nFor the keepers.\n\n# Chapter One\n\nThe lamp was lit.\n\n# Chapter Two\n\nFog.\n";
+    let mut f = book_from(text);
+    let kinds = |f: &Fixture| -> Vec<(MatterKind, bool)> {
+        get_matter_items(&f.open.conn, &f.open.book_id)
+            .unwrap()
+            .into_iter()
+            .map(|m| (m.kind, m.content_html.contains("<figure>")))
+            .collect()
+    };
+    assert_eq!(kinds(&f), [(MatterKind::Dedication, false)]);
+
+    // The writer adds a title page picture at the start of the manuscript.
+    let dir = f.source.parent().unwrap().to_path_buf();
+    std::fs::write(
+        dir.join("title.png"),
+        crate::test_images::png(20, 30, (0, 0, 0)),
+    )
+    .unwrap();
+    std::fs::write(&f.source, format!("![Title](title.png)\n\n{text}")).unwrap();
+    let summary = update(&mut f);
+    assert_eq!(summary.matter_added.len(), 1);
+    assert_eq!(summary.matter_added[0].kind, MatterKind::Title);
+    assert_eq!(
+        kinds(&f),
+        [(MatterKind::Title, true), (MatterKind::Dedication, false)]
+    );
+    // Its picture is now known, so a later update doesn't add it again,
+    // even after the writer deletes the page.
+    let title = get_matter_items(&f.open.conn, &f.open.book_id).unwrap()[0].clone();
+    crate::db::publish::delete_matter_item(&f.open.conn, &title.id).unwrap();
+    let summary = update(&mut f);
+    assert!(summary.matter_added.is_empty());
+    assert_eq!(kinds(&f), [(MatterKind::Dedication, false)]);
+}
+
+#[test]
+fn a_title_page_picture_fills_an_empty_title_page() {
+    use crate::db::publish::{
+        get_matter_items, insert_matter_item_in, MatterItem, MatterKind, Placement,
+    };
+    let mut f = book_from(ORIGINAL);
+    let title = MatterItem::new(f.open.book_id, MatterKind::Title, Placement::Front, 0);
+    insert_matter_item_in(&f.open.conn, &title).unwrap();
+    let dir = f.source.parent().unwrap().to_path_buf();
+    std::fs::write(
+        dir.join("title.png"),
+        crate::test_images::png(20, 30, (0, 0, 0)),
+    )
+    .unwrap();
+    std::fs::write(&f.source, format!("![Title](title.png)\n\n{ORIGINAL}")).unwrap();
+    update(&mut f);
+    let items = get_matter_items(&f.open.conn, &f.open.book_id).unwrap();
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].id, title.id);
+    assert!(items[0].content_html.starts_with("<figure>"));
+}
