@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.0] - 2026-12-12
+
+### Features
+
+- **A picture on the first page becomes the title page.** Many ebooks open with the
+  colour cover and then a black and white title page picture. When a Word, Google Docs or
+  Markdown manuscript starts with a page holding only a picture, that picture now takes
+  the place of the text title page, in the print PDF and in the ebook. The import preview
+  lets you make it the book's cover, a page of its own, or leave it out instead.
+- **A cover picture from the manuscript.** Chosen as the cover (and always for an EPUB's
+  own cover image), it is the ebook's cover and the print cover's front art for every
+  edition that hasn't chosen its own, and Export all builds the print cover from it.
+- **Book files move to a new format.** A book opened or made with 0.5.0 can't be opened
+  by 0.4.0 any more, so update the app on every computer you use.
+
+### Bug Fixes
+
+- A picture on the first page of a Word file was dropped on import, so the book started
+  at the dedication. It is kept now. Update manuscript adds it to a book imported before.
+- Pictures on front and back matter pages, such as an author photo under About the
+  Author, were left out of the book. They are kept and printed now.
+
 ## [0.4.0] - 2026-12-12
 
 ### Features
