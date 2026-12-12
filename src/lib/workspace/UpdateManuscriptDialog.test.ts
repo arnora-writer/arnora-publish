@@ -80,6 +80,29 @@ describe("UpdateManuscriptDialog", () => {
     });
   });
 
+  it("lists the matter pages an update adds", async () => {
+    mockedInvoke.mockResolvedValue(
+      updateFixture({
+        chapters: [],
+        added: 0,
+        removed: 0,
+        changed: 0,
+        renamed: 0,
+        flags_dropped: 0,
+        matter_added: [
+          { kind: "dedication", title: null },
+          { kind: "custom", title: "Author's Note" },
+        ],
+      })
+    );
+    show();
+    const text = await screen.findByTestId("update-matter");
+    expect(text.textContent).toContain("Dedication, Author's Note");
+    expect(
+      (screen.getByRole("button", { name: "Update the book" }) as HTMLButtonElement).disabled
+    ).toBe(false);
+  });
+
   it("reports failures", async () => {
     mockedInvoke.mockImplementation(async (cmd) => {
       if (cmd === "update_manuscript") throw "disk full";

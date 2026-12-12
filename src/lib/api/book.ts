@@ -12,6 +12,7 @@ import type {
   ImportPreview,
   ManuscriptUpdate,
   RecentBook,
+  SectionRole,
   UpdatedBook,
 } from "./types";
 
@@ -44,9 +45,35 @@ export function updateSummary(update: ManuscriptUpdate): string {
   if (update.removed) parts.push(`${chapters(update.removed)} removed`);
   if (update.renamed) parts.push(`${chapters(update.renamed)} renamed`);
   if (update.reordered) parts.push("chapters reordered");
+  const pages = update.matter_added?.length ?? 0;
+  if (pages) parts.push(`${pages} front and back page${pages === 1 ? "" : "s"} added`);
   if (parts.length === 0) return "Nothing to update: the book already matches the manuscript.";
   const text = parts.join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1) + ".";
+}
+
+/** What a manuscript section can become, for the import preview. */
+export const SECTION_ROLE_OPTIONS: { value: SectionRole; label: string }[] = [
+  { value: "chapter", label: "Chapter" },
+  { value: "title-page", label: "Title page (Arnora Publish makes it)" },
+  { value: "half-title", label: "Half title (Arnora Publish makes it)" },
+  { value: "copyright", label: "Copyright page" },
+  { value: "dedication", label: "Dedication" },
+  { value: "epigraph", label: "Epigraph" },
+  { value: "contents", label: "Contents (made from the chapters)" },
+  { value: "also-by", label: "Also by" },
+  { value: "also-in-series", label: "Also in the series" },
+  { value: "acknowledgments", label: "Acknowledgments" },
+  { value: "about-author", label: "About the author" },
+  { value: "newsletter", label: "Newsletter" },
+  { value: "other-page", label: "Another page that isn't a chapter" },
+  { value: "skip", label: "Leave it out" },
+];
+
+/** Short name of a section role, for sentences. */
+export function sectionRoleName(role: SectionRole): string {
+  const label = SECTION_ROLE_OPTIONS.find((o) => o.value === role)?.label ?? role;
+  return label.replace(/ \(.*\)$/, "").toLowerCase();
 }
 
 /** Manuscript file types the importer reads, for the file picker. */

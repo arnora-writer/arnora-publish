@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use super::read::{is_break_marker, Marks, ParaKind};
 use super::*;
+use crate::db::publish::{MatterKind, Placement};
 
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -837,4 +838,73 @@ fn an_image_only_paragraph_in_the_old_picture_format_is_read() {
     let html = prose_of(&parsed, "Ch").join("");
     assert_eq!(html.matches("<figure>").count(), 2, "{html}");
     assert_eq!(parsed.preview.dropped.images, 0);
+}
+
+#[test]
+fn word_matter_sections_become_matter_pages() {
+    let long = "The keeper climbed the stairs and counted the hours. ".repeat(20);
+    let body = [
+        p("Heading1", "The Lantern Ledger"),
+        p("", "by Mara Quill"),
+        p("Heading1", "Copyright"),
+        p("", "Copyright \u{a9} 2031 Mara Quill. All rights reserved."),
+        p("Heading1", "Dedication"),
+        p("", "For the harbour keepers."),
+        p("Heading1", "Table of Contents"),
+        p("", "Chapter One"),
+        p("Heading1", "Chapter One"),
+        p("", &long),
+        p("Heading1", "Chapter Two"),
+        p("", &long),
+        p("Heading1", "Also by Mara Quill"),
+        p("", "The Salt Road"),
+        p("Heading1", "Join the Newsletter"),
+        p("", "Sign up for a free story."),
+    ]
+    .concat();
+    let parsed = parse(&docx(&body, &heading_styles()), None);
+    assert_eq!(parsed.book.title, "The Lantern Ledger");
+    assert_eq!(parsed.book.author.as_deref(), Some("Mara Quill"));
+    assert_eq!(
+        titles(&parsed),
+        vec![("Chapter One".into(), false), ("Chapter Two".into(), false)]
+    );
+    let kinds: Vec<(MatterKind, Placement)> = parsed
+        .matter
+        .iter()
+        .map(|m| (m.kind, m.placement))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec![
+            (MatterKind::Title, Placement::Front),
+            (MatterKind::Copyright, Placement::Front),
+            (MatterKind::Dedication, Placement::Front),
+            (MatterKind::Contents, Placement::Front),
+            (MatterKind::AlsoBy, Placement::Back),
+            (MatterKind::Newsletter, Placement::Back),
+        ]
+    );
+    // The contents are built from the chapters, so the file's list isn't kept.
+    assert_eq!(parsed.matter[3].content_html, "");
+    assert_eq!(parsed.matter[4].content_html, "<p>The Salt Road</p>");
+    assert_eq!(parsed.preview.sections.len(), 8);
+}
+
+#[test]
+fn matter_between_chapters_keeps_its_usual_place() {
+    let long = "The keeper climbed the stairs and counted the hours. ".repeat(20);
+    let body = [
+        p("Heading1", "Chapter One"),
+        p("", &long),
+        p("Heading1", "Acknowledgements"),
+        p("", "Thanks to the crew."),
+        p("Heading1", "Chapter Two"),
+        p("", &long),
+    ]
+    .concat();
+    let parsed = parse(&docx(&body, &heading_styles()), None);
+    assert_eq!(parsed.matter.len(), 1);
+    assert_eq!(parsed.matter[0].placement, Placement::Back);
+    assert_eq!(parsed.book.author, None);
 }

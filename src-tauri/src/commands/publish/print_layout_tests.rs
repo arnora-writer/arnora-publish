@@ -700,3 +700,38 @@ fn series_pages_and_the_title_line() {
         .collect();
     assert_eq!(lines, [Some("Old Series".to_string())]);
 }
+
+#[test]
+fn matter_pages_never_get_drop_caps() {
+    // Imported matter keeps the manuscript's text; the preset's drop cap is
+    // for chapter openers only.
+    let mut i = inputs();
+    i.preset.drop_cap = true;
+    let pages = [
+        MatterKind::Dedication,
+        MatterKind::Copyright,
+        MatterKind::Epigraph,
+        MatterKind::Acknowledgments,
+        MatterKind::AboutAuthor,
+        MatterKind::Custom,
+    ];
+    for kind in pages {
+        matter(
+            &mut i,
+            kind,
+            Placement::Front,
+            "<p><em>To my family</em> for everything.</p><p>Second line.</p>",
+        );
+    }
+    let doc = build_print_doc(&i, false);
+    let mut seen = 0;
+    for section in &doc.sections {
+        if let PrintSection::Matter { blocks, .. } = section {
+            seen += 1;
+            for block in blocks {
+                assert!(!matches!(block, PrintBlock::P { drop: Some(_), .. }));
+            }
+        }
+    }
+    assert_eq!(seen, pages.len());
+}

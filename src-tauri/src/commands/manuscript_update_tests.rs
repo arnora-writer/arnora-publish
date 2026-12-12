@@ -443,3 +443,49 @@ fn a_new_book_keeps_its_images() {
     let open = create_book(&source, &dir.path().join("b.arnorabook"), None).unwrap();
     assert_eq!(db::get_assets(&open.conn, &open.book_id).unwrap().len(), 1);
 }
+
+#[test]
+fn an_update_gives_a_book_without_matter_the_manuscripts_pages() {
+    let mut f = book_from(ORIGINAL);
+    assert!(pdb::get_matter_items(&f.open.conn, &f.open.book_id)
+        .unwrap()
+        .is_empty());
+    let with_matter = ORIGINAL.replace(
+        "## Chapter One",
+        "## Dedication\n\nFor the harbour keepers.\n\n## Acknowledgements\n\nThanks to the crew.\n\n## Chapter One",
+    );
+    std::fs::write(&f.source, &with_matter).unwrap();
+    let id = f.open.book_id;
+    let preview = preview_update(&f.open.conn, &id, None, None).unwrap();
+    assert_eq!(
+        preview.matter_added,
+        vec![
+            AddedMatter {
+                kind: MatterKind::Dedication,
+                title: None
+            },
+            AddedMatter {
+                kind: MatterKind::Acknowledgments,
+                title: None
+            },
+        ]
+    );
+    assert!(!preview.is_empty());
+    let summary = update(&mut f);
+    assert_eq!(summary.matter_added.len(), 2);
+    // The matter sections didn't become chapters.
+    assert_eq!(
+        titles(&f),
+        ["The Lamp Room", "Low Tide", "Fog"].map(String::from)
+    );
+    let items = pdb::get_matter_items(&f.open.conn, &id).unwrap();
+    assert_eq!(items.len(), 2);
+    assert!(items.iter().all(|m| m.book_id == id));
+    assert_eq!(items[0].content_html, "<p>For the harbour keepers.</p>");
+
+    // Once the book has pages, an update leaves them to the writer.
+    pdb::delete_matter_item(&f.open.conn, &items[1].id).unwrap();
+    let again = preview_update(&f.open.conn, &id, None, None).unwrap();
+    assert!(again.matter_added.is_empty());
+    assert!(again.is_empty());
+}

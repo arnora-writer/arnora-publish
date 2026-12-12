@@ -653,6 +653,25 @@ describe("Workspace", { timeout: 20000 }, () => {
     matter = [];
   });
 
+  it("adds only the missing standard pages and puts them in order", async () => {
+    matter = [
+      matterItem({ id: "a", kind: "dedication", position: 0 }),
+      matterItem({ id: "b", kind: "title", position: 1 }),
+    ];
+    await mount();
+    await openSection(/^Matter/);
+    expect(screen.getByText(/Adds half title, also by, copyright/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole("button", { name: "Add the missing standard pages" }));
+    await waitFor(() => expect(called("reorder_matter_items")).toHaveLength(2));
+    expect(called("create_matter_item")).toHaveLength(7);
+    const front = called("reorder_matter_items")[0][1].matterItemIds as string[];
+    expect(front.indexOf("b")).toBeLessThan(front.indexOf("a"));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Add the missing standard pages" })).toBeNull()
+    );
+    matter = [];
+  });
+
   it("reports a failure to add the standard pages", async () => {
     overrides.create_matter_item = () => {
       throw "boom";

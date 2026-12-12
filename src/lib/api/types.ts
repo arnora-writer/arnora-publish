@@ -3,6 +3,8 @@
  * snake_case field names); keep them in step with the file named on each.
  */
 
+import type { MatterKind } from "$lib/workspace/types";
+
 /** `db::book::BookMeta` */
 export interface BookMeta {
   id: string;
@@ -53,6 +55,23 @@ export interface RecentBook {
 
 export type HeadingRole = "book_title" | "part" | "chapter" | "scene" | "text";
 
+/** `parsers::matter::SectionRole`: what one headed section becomes. */
+export type SectionRole =
+  | "chapter"
+  | "skip"
+  | "title-page"
+  | "half-title"
+  | "copyright"
+  | "dedication"
+  | "epigraph"
+  | "contents"
+  | "also-by"
+  | "also-in-series"
+  | "acknowledgments"
+  | "about-author"
+  | "newsletter"
+  | "other-page";
+
 /** `parsers::docx::DocxOptions` */
 export interface ImportOptions {
   /** Keys are heading levels: "0" is the Title style, "1"–"9" Heading 1–9. */
@@ -60,6 +79,8 @@ export interface ImportOptions {
   /** Empty lines in a row that make a scene break; 0 is off. */
   blank_line_break: number;
   keep_front_matter: boolean;
+  /** What each section becomes, by its heading as written. Missing: detected. */
+  section_roles: Record<string, SectionRole>;
 }
 
 export interface LevelSummary {
@@ -73,6 +94,17 @@ export interface LevelSummary {
 export interface ChapterSummary {
   title: string;
   is_part: boolean;
+  scene_count: number;
+  word_count: number;
+}
+
+/** `parsers::docx::SectionSummary` */
+export interface SectionSummary {
+  key: string;
+  title: string;
+  is_part: boolean;
+  role: SectionRole;
+  detected: SectionRole;
   scene_count: number;
   word_count: number;
 }
@@ -95,6 +127,10 @@ export interface ImportPreview {
   levels: LevelSummary[];
   headings_from_text: boolean;
   chapters: ChapterSummary[];
+  /** Every headed section in order, matter pages and left-out ones included. */
+  sections: SectionSummary[];
+  /** Front and back matter pages the import makes. */
+  matter_count: number;
   front_matter_paragraphs: number;
   front_matter_words: number;
   front_matter_kept: boolean;
@@ -136,6 +172,14 @@ export interface ManuscriptUpdate {
   unchanged: number;
   reordered: boolean;
   flags_dropped: number;
+  /** Matter pages found in the manuscript, added when the book has none yet. */
+  matter_added: AddedMatter[];
+}
+
+/** `commands::manuscript_update::AddedMatter` */
+export interface AddedMatter {
+  kind: MatterKind;
+  title: string | null;
 }
 
 /** `commands::manuscript_update::UpdatedBook` */

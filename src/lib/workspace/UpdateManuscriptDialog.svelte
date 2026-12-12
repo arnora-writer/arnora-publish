@@ -2,6 +2,7 @@
   import { open as openFile } from "@tauri-apps/plugin-dialog";
   import { Badge, Button, Dialog, Notice } from "$lib/ui";
   import { MANUSCRIPT_FILTERS, baseName, bookApi, updateSummary } from "$lib/api/book";
+  import { matterInfo } from "./model";
   import type { BookInfo, ChapterChange, ManuscriptUpdate } from "$lib/api/types";
 
   let {
@@ -73,7 +74,9 @@
 
   const empty = $derived(
     update
-      ? update.added + update.removed + update.changed + update.renamed === 0 && !update.reordered
+      ? update.added + update.removed + update.changed + update.renamed === 0 &&
+          !update.reordered &&
+          !update.matter_added?.length
       : true
   );
 
@@ -132,6 +135,12 @@
         Layout settings, editions, front and back matter and book details all stay as they are. A
         renamed or moved chapter keeps its settings.
       </p>
+      {#if update.matter_added?.length}
+        <p class="text-sm text-ink" data-testid="update-matter">
+          The book has no front or back matter yet, so these pages from the manuscript are added:
+          {update.matter_added.map((m) => m.title ?? matterInfo(m.kind).label).join(", ")}.
+        </p>
+      {/if}
       {#if update.flags_dropped > 0}
         <Notice
           tone="warning"

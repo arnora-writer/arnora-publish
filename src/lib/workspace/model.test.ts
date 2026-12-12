@@ -35,9 +35,11 @@ import {
   matterInfo,
   matterLabel,
   missingFonts,
+  missingStandard,
   missingPages,
   moveId,
   optionalText,
+  standardOrder,
   paragraphsToHtml,
   parseInches,
   parseTrim,
@@ -197,6 +199,28 @@ describe("matter", () => {
       matterItem({ id: "a", placement: "front", position: 0 }),
     ];
     expect(matterIn(items, "front").map((m) => m.id)).toEqual(["a", "b"]);
+  });
+
+  it("finds the missing standard pages and sorts pages into reading order", () => {
+    const items = [
+      matterItem({ id: "ded", kind: "dedication", position: 0 }),
+      matterItem({ id: "map", kind: "custom", position: 1 }),
+      matterItem({ id: "title", kind: "title", position: 2 }),
+      matterItem({ id: "half", kind: "half-title", position: 3 }),
+      matterItem({ id: "about", kind: "about-author", placement: "back", position: 0 }),
+      matterItem({ id: "ack", kind: "acknowledgments", placement: "back", position: 1 }),
+    ];
+    expect(missingStandard(items).map((m) => m.kind)).toEqual([
+      "also-by",
+      "copyright",
+      "contents",
+      "newsletter",
+    ]);
+    // The custom page stays after the dedication it followed.
+    expect(standardOrder(items, "front")).toEqual(["half", "title", "ded", "map"]);
+    expect(standardOrder(items, "back")).toEqual(["ack", "about"]);
+    const lead = [matterItem({ id: "x", kind: "custom", position: 0 })];
+    expect(standardOrder(lead, "front")).toEqual(["x"]);
   });
 
   it("moves an id within a list", () => {

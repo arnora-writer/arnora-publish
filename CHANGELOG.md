@@ -1,5 +1,21 @@
 # Changelog
 
+## [Unreleased]
+
+### Bug Fixes
+
+- Importing a manuscript no longer turns its title page, dedication, copyright and
+  similar sections into chapters. Title page, half title, copyright, dedication,
+  epigraph, contents, Also by, Also in the series, acknowledgments, about the author,
+  newsletter and pages such as an author's note or glossary are found from their
+  headings (and, before the first chapter, from their text) and become the book's front
+  and back matter. The title page names the book and its author. The import preview
+  shows what every section becomes and lets you change it. Update manuscript adds the
+  pages to a book that has no front or back matter yet. Matter pages never get drop
+  caps.
+- The Matter section offers **Add the missing standard pages** when a book already has
+  some, and puts every page in the usual order.
+
 ## [0.3.3] - 2026-12-11
 
 ### Bug Fixes

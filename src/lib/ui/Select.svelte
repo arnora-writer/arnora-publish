@@ -7,6 +7,7 @@
     options,
     helper = "",
     disabled = false,
+    hideLabel = false,
     onChange,
   }: {
     label: string;
@@ -14,6 +15,8 @@
     options: Option[];
     helper?: string;
     disabled?: boolean;
+    /** Keep the label for screen readers only, for a select inside a list row. */
+    hideLabel?: boolean;
     onChange?: (value: string) => void;
   } = $props();
 
@@ -21,7 +24,7 @@
 </script>
 
 <div class="flex flex-col gap-1">
-  <label for={id} class="text-sm font-medium text-ink">{label}</label>
+  <label for={id} class="text-sm font-medium text-ink" class:sr-only={hideLabel}>{label}</label>
   <select
     {id}
     bind:value

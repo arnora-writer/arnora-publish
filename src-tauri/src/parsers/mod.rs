@@ -4,6 +4,7 @@
 //! care where a book came from.
 
 pub mod docx;
+pub mod matter;
 pub mod scrivener;
 
 use std::path::Path;

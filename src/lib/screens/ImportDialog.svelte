@@ -1,8 +1,15 @@
 <script lang="ts">
   import { Button, Checkbox, Dialog, Notice, Select, StatGroup } from "$lib/ui";
   import type { AppState } from "$lib/app.svelte";
-  import { baseName, bookApi, droppedNotes, manuscriptKind } from "$lib/api/book";
-  import type { HeadingRole, ImportOptions, ImportPreview } from "$lib/api/types";
+  import {
+    SECTION_ROLE_OPTIONS,
+    baseName,
+    bookApi,
+    droppedNotes,
+    manuscriptKind,
+    sectionRoleName,
+  } from "$lib/api/book";
+  import type { HeadingRole, ImportOptions, ImportPreview, SectionRole } from "$lib/api/types";
 
   let { app }: { app: AppState } = $props();
 
@@ -85,6 +92,20 @@
     void load(path, next);
   }
 
+  /** The matter pages found, by name, for the summary line. */
+  const matterNames = $derived(
+    preview
+      ? preview.sections
+          .filter((s) => !s.is_part && s.role !== "chapter" && s.role !== "skip")
+          .map((s) => sectionRoleName(s.role))
+      : []
+  );
+
+  function setSectionRole(key: string, role: string) {
+    if (!options) return;
+    change({ section_roles: { ...options.section_roles, [key]: role as SectionRole } });
+  }
+
   function setRole(level: number, role: string) {
     if (!options) return;
     change({ heading_roles: { ...options.heading_roles, [level]: role as HeadingRole } });
@@ -138,6 +159,14 @@
         This manuscript has {preview.chapter_count} chapter{s(preview.chapter_count)} and {preview.scene_count}
         scene{s(preview.scene_count)}. The book will be called “{preview.book_title}”.
       </p>
+      {#if matterNames.length > 0}
+        <p class="text-sm text-ink-muted" data-testid="import-matter">
+          Found {matterNames.length} front and back page{s(matterNames.length)} ({matterNames.join(
+            ", "
+          )}). They become the book's matter pages, not chapters. Check each section below and
+          change any guess that's wrong.
+        </p>
+      {/if}
 
       {#if kind === "scrivener"}
         <p class="text-sm text-ink-muted">
@@ -184,17 +213,38 @@
       {/if}
 
       <ol
-        class="max-h-64 overflow-y-auto border-y border-rule text-sm"
-        aria-label="Chapters to import"
+        class="max-h-80 overflow-y-auto border-y border-rule text-sm"
+        aria-label="Sections to import"
       >
-        {#each preview.chapters as chapter, i (i)}
-          <li class="flex justify-between gap-3 py-1 {chapter.is_part ? 'font-semibold' : 'pl-5'}">
-            <span>{chapter.title}</span>
-            {#if !chapter.is_part}
-              <span class="whitespace-nowrap text-ink-muted"
-                >{chapter.scene_count} scene{s(chapter.scene_count)} · {chapter.word_count.toLocaleString()}
-                words</span
+        {#each preview.sections as section, i (i)}
+          <li
+            class="flex items-center justify-between gap-3 py-1 {section.is_part
+              ? 'font-semibold'
+              : 'pl-5'}"
+          >
+            <span class="min-w-0">
+              <span class={section.role === "skip" ? "text-ink-muted line-through" : ""}
+                >{section.title}</span
               >
+              {#if !section.is_part}
+                <span class="whitespace-nowrap text-ink-muted">
+                  · {section.role === "chapter"
+                    ? `${section.scene_count} scene${s(section.scene_count)}, `
+                    : ""}{section.word_count.toLocaleString()} words</span
+                >
+              {/if}
+            </span>
+            {#if !section.is_part && kind !== "scrivener"}
+              <div class="w-56 shrink-0">
+                <Select
+                  label={`What “${section.title}” becomes`}
+                  hideLabel
+                  value={section.role}
+                  options={SECTION_ROLE_OPTIONS}
+                  disabled={creating}
+                  onChange={(v) => setSectionRole(section.key, v)}
+                />
+              </div>
             {/if}
           </li>
         {/each}

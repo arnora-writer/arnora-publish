@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use super::book::{book_info, BookInfo};
 use super::state::{AppState, OpenBook};
+use crate::db::publish::{self as pdb, MatterItem, MatterKind};
 use crate::db::{self, Chapter, Scene, Source};
 use crate::parsers::docx::{DocxOptions, ParsedDocx};
 use crate::parsers::{self, source_hash};
@@ -69,6 +70,17 @@ pub struct ManuscriptUpdate {
     /// Per-chapter or per-scene print settings on removed chapters and scenes,
     /// which go with them.
     pub flags_dropped: u32,
+    /// Front and back matter pages found in the manuscript, added with the
+    /// update when the book has none yet.
+    pub matter_added: Vec<AddedMatter>,
+}
+
+/// A matter page an update adds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct AddedMatter {
+    pub kind: MatterKind,
+    /// The page's own title, for a custom page.
+    pub title: Option<String>,
 }
 
 impl ManuscriptUpdate {
@@ -79,6 +91,7 @@ impl ManuscriptUpdate {
             && self.changed == 0
             && self.renamed == 0
             && !self.reordered
+            && self.matter_added.is_empty()
     }
 }
 
@@ -194,6 +207,32 @@ struct Plan {
     scenes_to_update: Vec<Scene>,
     scenes_to_insert: Vec<Scene>,
     scenes_to_delete: Vec<Uuid>,
+    matter_to_insert: Vec<MatterItem>,
+}
+
+/// The manuscript's matter pages, for a book that has no front or back
+/// matter yet (one imported before matter was detected). A book with pages
+/// keeps exactly the ones the writer chose, so a page deleted on purpose
+/// doesn't come back with every update.
+fn new_matter(
+    conn: &Connection,
+    book_id: &Uuid,
+    parsed: &ParsedDocx,
+) -> CmdResult<Vec<MatterItem>> {
+    if !pdb::get_matter_items(conn, book_id)
+        .map_err(err)?
+        .is_empty()
+    {
+        return Ok(Vec::new());
+    }
+    Ok(parsed
+        .matter
+        .iter()
+        .map(|item| MatterItem {
+            book_id: *book_id,
+            ..item.clone()
+        })
+        .collect())
 }
 
 fn count(n: usize) -> u32 {
@@ -228,6 +267,7 @@ fn plan(
             unchanged: 0,
             reordered: false,
             flags_dropped: 0,
+            matter_added: Vec::new(),
         },
         chapters_to_update: Vec::new(),
         chapters_to_insert: Vec::new(),
@@ -235,7 +275,16 @@ fn plan(
         scenes_to_update: Vec::new(),
         scenes_to_insert: Vec::new(),
         scenes_to_delete: Vec::new(),
+        matter_to_insert: new_matter(conn, book_id, parsed)?,
     };
+    plan.summary.matter_added = plan
+        .matter_to_insert
+        .iter()
+        .map(|m| AddedMatter {
+            kind: m.kind,
+            title: m.title.clone(),
+        })
+        .collect();
     let mut old_used = vec![false; old.len()];
     let order: Vec<usize> = chapter_match.iter().flatten().copied().collect();
     plan.summary.reordered = order.windows(2).any(|w| w[0] > w[1]);
@@ -424,6 +473,9 @@ pub fn apply_update(
     }
     for scene in &plan.scenes_to_insert {
         db::insert_scene(&tx, scene).map_err(err)?;
+    }
+    for item in &plan.matter_to_insert {
+        pdb::insert_matter_item_in(&tx, item).map_err(err)?;
     }
     let new_source = Source {
         kind: parsed.source_kind,
